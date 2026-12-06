@@ -4143,10 +4143,39 @@ function ConnectorsView() {
     }
   }, [conns, liveStatuses, addLog]);
 
+  // Primer sync automático: una conexión recién guardada que nunca sincronizó
+  // aparecía en el menú vacía hasta que alguien le daba Sync a mano. Solo para
+  // tipos con ruta POST .../sync conocida; LinkedIn y Outlook terminan su alta
+  // en un segundo paso (OAuth / device code) y no tienen nada que traer aún.
+  const firstSync = useCallback(async (id, type, label, status) => {
+    const syncs = (SIMPLE_ONPULSE[type] && type !== "linkedin" && type !== "outlook");
+    if (!syncs || status?.lastSync || status?.syncedAt) return false;
+    setBusy(id);
+    try {
+      const r = await window.HQ_API.request(`/api/connectors/${id}/sync`, { method: "POST" });
+      const { fields, detail, itemsSynced } = SIMPLE_ONPULSE[type].sync(r);
+      setLiveStatuses(s => ({ ...s, [id]: { ...s[id], configured: true, status: "ok", lastError: null, latency: r.latency, itemsSynced, lastSync: r.syncedAt, ...fields } }));
+      addLog(id, "ok", t("connectors.pulse.simple.syncOkLog", "", { detail, latency: r.latency }));
+      window.dispatchEvent(new CustomEvent("toast", { detail: { msg: t("connectors.pulse.simple.syncOkToast", "", { label, detail, latency: r.latency }), kind: "ok" } }));
+      // Las vistas del módulo (Repos, bloques de Home) recargan con este evento.
+      window.dispatchEvent(new CustomEvent("hq:connector-config-changed", { detail: { id } }));
+    } catch (e) {
+      const msg = e.message || t("connectors.pulse.unknownError");
+      setLiveStatuses(s => ({ ...s, [id]: { ...s[id], status: "error", lastError: msg } }));
+      addLog(id, "err", t("connectors.pulse.errorLog", "", { message: msg }));
+      window.dispatchEvent(new CustomEvent("toast", { detail: { msg: t("connectors.pulse.errorToast", "", { label, message: msg }), kind: "error" } }));
+    } finally {
+      setBusy(null);
+    }
+    return true;
+  }, [addLog]);
+
   const onConfigSaved = useCallback((id, info) => {
     setLiveStatuses(s => ({ ...s, [id]: { ...s[id], configured: true } }));
     window.dispatchEvent(new CustomEvent("hq:connector-config-changed", { detail: { id } }));
-  }, []);
+    const conn = conns.find(c => c.id === id);
+    if (conn) firstSync(id, conn.type, conn.name || conn.type, liveStatuses[id]);
+  }, [conns, liveStatuses, firstSync]);
 
   return (
     // Detail replaces the list entirely (rather than overlaying it) — a
@@ -4277,8 +4306,10 @@ function ConnectorsView() {
             ]).then(([registry, statusData]) => {
               if (Array.isArray(registry)) setConns(registry);
               if (statusData) setLiveStatuses(s => ({ ...s, ...statusData }));
+              const conn = Array.isArray(registry) && info?.id ? registry.find(c => c.id === info.id) : null;
+              if (conn) firstSync(conn.id, conn.type, conn.name || conn.type, statusData?.[conn.id]);
             }).catch(() => {});
-            window.dispatchEvent(new CustomEvent("toast", { detail: { msg: "Connector saved — click Test to verify", kind: "ok" } }));
+            window.dispatchEvent(new CustomEvent("toast", { detail: { msg: "Connector saved", kind: "ok" } }));
             // Same event every other connector-list-affecting action in this
             // file already dispatches, so the sidebar's nav module shows up
             // immediately too instead of only after a reload.

@@ -1913,7 +1913,7 @@ function useReposResizableWidth(storageKey, defaultWidth, min = 160, max = 520) 
   return [width, onMouseDown];
 }
 
-function ResizeHandle({ onMouseDown }) {
+function ResizeHandle({ onMouseDown, children }) {
   const [hover, setHover] = useState(false);
   return (
     <div
@@ -1922,12 +1922,12 @@ function ResizeHandle({ onMouseDown }) {
       onMouseLeave={() => setHover(false)}
       title={window.I18N.t("connectors.resizeHandle", "Drag to resize")}
       style={{
-        width: 5, flexShrink: 0, cursor: "col-resize",
+        width: 5, flexShrink: 0, cursor: "col-resize", position: "relative",
         background: hover ? "var(--accent)" : "transparent",
         borderRight: hover ? "none" : "1px solid var(--border)",
         transition: "background .1s",
       }}
-    />
+    >{children}</div>
   );
 }
 
@@ -3991,8 +3991,14 @@ function ReposView({ provider = "gitlab", connectorType, connectorName }) {
         </div>
         <button onClick={sync} disabled={syncing} style={{
           height: 32, padding: "0 14px", background: "#13bef9", color: "white", border: 0, borderRadius: 6,
-          fontSize: 12.5, fontWeight: 600, cursor: syncing ? "not-allowed" : "pointer", fontFamily: "inherit", opacity: syncing ? .6 : 1,
-        }}>{syncing ? rt("repos.syncing", "Syncing…") : `⟳ ${rt("repos.sync", "Sync")}`}</button>
+          fontSize: 12.5, fontWeight: 600, cursor: syncing ? "progress" : "pointer", fontFamily: "inherit", opacity: syncing ? .85 : 1,
+          display: "inline-flex", alignItems: "center", gap: 6,
+        }}>
+          {/* El icono gira mientras dura el sync: el texto solo no se notaba. */}
+          <style>{`@keyframes lintaya-sync-spin{to{transform:rotate(360deg)}}`}</style>
+          <span aria-hidden="true" style={{ display: "inline-block", lineHeight: 1, animation: syncing ? "lintaya-sync-spin .9s linear infinite" : "none" }}>⟳</span>
+          {syncing ? rt("repos.syncing", "Syncing…") : rt("repos.sync", "Sync")}
+        </button>
       </div>
 
       {loading ? (

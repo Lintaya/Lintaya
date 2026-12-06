@@ -133,7 +133,29 @@
     return failure;
   }
 
+  // Every connector sync goes through here, from whichever view asked for it,
+  // so this is the one place that can tell the shell "something is syncing"
+  // without each caller remembering to. The sidebar draws its loading beam
+  // from this count.
+  const SYNC_PATH = /^\/api\/connectors\/.+\/sync$/;
+  let syncsInFlight = 0;
+  function announceSyncs(delta) {
+    syncsInFlight = Math.max(0, syncsInFlight + delta);
+    window.dispatchEvent(new CustomEvent("hq:sync-activity", { detail: { active: syncsInFlight } }));
+  }
+
   async function request(path, options = {}) {
+    const isSync = (options.method || "GET") === "POST" && SYNC_PATH.test(path);
+    if (!isSync) return send(path, options);
+    announceSyncs(1);
+    try {
+      return await send(path, options);
+    } finally {
+      announceSyncs(-1);
+    }
+  }
+
+  async function send(path, options = {}) {
     const method = options.method || "GET";
     const headers = { ...(options.headers || {}) };
     const token = getToken();
@@ -235,6 +257,7 @@
     hasStoredToken,
     clearToken,
     request,
+    syncsInFlight: () => syncsInFlight,
     downloadBackup,
     importBackup,
     getVaultStatus() {

@@ -1474,12 +1474,39 @@ function App() {
   );
 }
 
+// Tramos verticales del haz de sync (ver los @keyframes lintaya-sync-* en la
+// cabecera del Sidebar): desde la esquina de la marca, uno sube hasta el tope
+// y otro baja hasta el fondo. `x` ubica la columna sobre el borde visible.
+function SyncBeamEdge({ x }) {
+  const track = { position: "absolute", width: 2, overflow: "hidden", pointerEvents: "none", ...x };
+  const beam = (height, animation) => ({ position: "absolute", left: 0, width: 2, height, background: "linear-gradient(180deg, transparent, var(--accent), transparent)", animation: `${animation} 3.2s linear infinite` });
+  return (
+    <>
+      <div aria-hidden="true" style={{ ...track, top: 0, height: "var(--header-h)" }}>
+        <div style={beam(64, "lintaya-sync-up")} />
+      </div>
+      <div aria-hidden="true" style={{ ...track, top: "var(--header-h)", bottom: 0 }}>
+        <div style={beam(96, "lintaya-sync-down")} />
+      </div>
+    </>
+  );
+}
+
 function Sidebar({ route, setRoute, onOpenCmd, onClose, style, dark = false, hiddenRoutes = [], navOrderIds = null, onHideEntry, onMoveEntry, onToggleCollapse, dynamicBadges = {},
   connectorModules = [], modulePages = [], dashboards = [], profileName = DEFAULT_PROFILE.name, profileRole = window.I18N.t("profile.defaultRole"),
   sshSessions = [], sshSessionStatuses = {}, onFocusSession }) {
   const locale = window.I18N.useLocale();
   const t = window.I18N.t;
   const compact = style === "compact";
+  // Mientras un conector sincroniza, un haz de luz recorre el borde inferior
+  // de la marca y baja/sube por el borde del sidebar — el faro barriendo.
+  // La cuenta la lleva api.js para cualquier POST .../sync, venga de donde venga.
+  const [syncing, setSyncing] = useState(() => (window.HQ_API?.syncsInFlight?.() || 0) > 0);
+  useEffect(() => {
+    const onActivity = (e) => setSyncing((e.detail?.active || 0) > 0);
+    window.addEventListener("hq:sync-activity", onActivity);
+    return () => window.removeEventListener("hq:sync-activity", onActivity);
+  }, []);
   // El Sidebar recibe el catálogo completo (necesita los módulos Disconnected
   // para saber qué ruta core ocultar); todo lo que se cuenta o se pinta sale
   // de este subconjunto navegable.
@@ -1777,6 +1804,35 @@ function Sidebar({ route, setRoute, onOpenCmd, onClose, style, dark = false, hid
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="5" y1="5" x2="19" y2="19"/><line x1="19" y1="5" x2="5" y2="19"/></svg>
           </button>
         )}
+        {syncing && (
+          // Un solo ciclo compartido por todos los tramos: el haz cruza el borde
+          // inferior de la marca hacia la derecha (0-30%) y en la esquina se
+          // parte en dos: uno sube hasta el tope del sidebar (30-42%) y otro
+          // baja hasta el fondo (30-100%). Ninguno regresa: cuando el de abajo
+          // llega al final, sale uno nuevo desde el punto inicial. Todos montan
+          // en el mismo render, así que arrancan sincronizados.
+          <>
+            <style>{`
+              @keyframes lintaya-sync-h {
+                0%         { left: -64px; }
+                30%        { left: calc(100% - 64px); }
+                38%, 100%  { left: 100%; }
+              }
+              @keyframes lintaya-sync-down {
+                0%, 30% { top: -96px; }
+                100%    { top: 100%; }
+              }
+              @keyframes lintaya-sync-up {
+                0%, 30%    { top: 100%; }
+                42%, 100%  { top: -64px; }
+              }
+            `}</style>
+            <div aria-hidden="true" style={{ position: "absolute", left: 0, right: 0, bottom: -1, height: 2, overflow: "hidden", pointerEvents: "none" }}>
+              <div style={{ position: "absolute", top: 0, width: 64, height: 2, background: "linear-gradient(90deg, transparent, var(--accent), transparent)", animation: "lintaya-sync-h 3.2s linear infinite" }} />
+            </div>
+            <span role="status" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>{t("shell.syncing", "Syncing…")}</span>
+          </>
+        )}
       </div>
 
       {/* Search trigger + plegado del panel. El control del panel vive sobre
@@ -2050,7 +2106,21 @@ function Sidebar({ route, setRoute, onOpenCmd, onClose, style, dark = false, hid
         />
       );
     })()}
-    {showResizeHandle && <ResizeHandle onMouseDown={onSidebarResizeStart} />}
+    {showResizeHandle && (
+      <ResizeHandle onMouseDown={onSidebarResizeStart}>
+        {/* Tramos verticales del haz sobre el borde derecho del handle, que es la línea visible. */}
+        {syncing && <SyncBeamEdge x={{ right: -1 }} />}
+      </ResizeHandle>
+    )}
+    {compact && !onClose && syncing && (
+      // En modo compacto no hay handle: la línea visible es el borderRight del
+      // propio aside, que recorta (overflow hidden) lo que se dibuje encima.
+      // Un ancla de ancho 0 justo después del aside pone el tramo vertical
+      // sobre ese borde sin quedar recortado.
+      <div aria-hidden="true" style={{ position: "relative", width: 0, flexShrink: 0, pointerEvents: "none" }}>
+        <SyncBeamEdge x={{ left: -2 }} />
+      </div>
+    )}
     </>
   );
 }
