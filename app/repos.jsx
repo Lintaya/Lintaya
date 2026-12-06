@@ -2609,7 +2609,11 @@ function AdvisoriesPanel({ repo }) {
     let cancelado = false;
     const base = `/api/connectors/${repo.provider}/projects/${encodeURIComponent(repo.id)}`;
     const pedir = (ruta, clave) => window.HQ_API.request(`${base}/${ruta}`)
-      .then(respuesta => ({ ok: true, lista: respuesta?.[clave] || [] }))
+      // `unavailable`: el repositorio no tiene esa fuente (GitHub dice por que).
+      // Se pinta como "no disponible", no como "0 hallazgos": no es lo mismo.
+      .then(respuesta => respuesta?.unavailable
+        ? { ok: false, error: respuesta.unavailable }
+        : { ok: true, lista: respuesta?.[clave] || [] })
       .catch(error => ({ ok: false, error: error?.detail || error?.message || String(error) }));
 
     setDatos({ advisories: null, scanning: null, dependabot: null });

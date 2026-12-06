@@ -1458,6 +1458,34 @@ function registerReposRoutes({
     return sendAppError(res, AppError.badGateway("Repository provider request failed", { cause: err }), req);
   }
 
+  // Las fuentes de seguridad de GitHub (avisos, code scanning, Dependabot) son
+  // funciones que un repositorio puede no tener: code scanning en un repo
+  // privado pide Advanced Security, Dependabot puede estar apagado, y los avisos
+  // de un repo ajeno no se ven. GitHub contesta 403/404 con un mensaje que dice
+  // justo eso. No es un fallo del proveedor, es el estado del repositorio: se
+  // responde 200 con la lista vacia y `unavailable` con el motivo de GitHub, para
+  // que el panel lo diga tal cual en vez de un 502 que nadie puede accionar.
+  function sendOptionalSourceFailure(res, err, req, key) {
+    if (err?.status !== 403 && err?.status !== 404) return sendProviderFailure(res, err, req);
+    return res.json({ [key]: [], unavailable: upstreamMessage(err) || `HTTP ${err.status}` });
+  }
+
+  // El mensaje legible de una respuesta de error de GitHub ("Advanced Security
+  // must be enabled…"). ConnectorHttpError lo trae como "HTTP 403: {json}",
+  // pero recortado a 200 caracteres: el JSON suele llegar cortado (le sigue
+  // documentation_url), asi que se saca el campo "message" con una expresion
+  // en vez de parsear el cuerpo entero.
+  function upstreamMessage(err) {
+    const raw = String(err?.message || "").replace(/^HTTP \d+:\s*/, "");
+    const match = raw.match(/"message"\s*:\s*"((?:[^"\\]|\\.)*)"/);
+    if (!match) return null;
+    try {
+      return JSON.parse(`"${match[1]}"`).slice(0, 300);
+    } catch {
+      return match[1].slice(0, 300);
+    }
+  }
+
   // Resolves a caller-supplied repo-relative path against a clone root, refusing
   // anything that escapes it (`..`, absolute paths, symlinked parents).
   function resolveInsideClone(root, relativePath) {
@@ -2814,7 +2842,7 @@ function registerReposRoutes({
       const alerts = await p.adapter.listDependabotAlerts(p.cfg, req.params.id, req.query.state);
       res.json({ alerts });
     } catch (err) {
-      sendProviderFailure(res, err, req);
+      sendOptionalSourceFailure(res, err, req, "alerts");
     }
   });
 
@@ -2829,7 +2857,7 @@ function registerReposRoutes({
     try {
       res.json({ advisories: await p.adapter.listSecurityAdvisories(p.cfg, req.params.id) });
     } catch (err) {
-      sendProviderFailure(res, err, req);
+      sendOptionalSourceFailure(res, err, req, "advisories");
     }
   });
 
@@ -2841,7 +2869,7 @@ function registerReposRoutes({
     try {
       res.json({ alerts: await p.adapter.listCodeScanningAlerts(p.cfg, req.params.id, req.query.state) });
     } catch (err) {
-      sendProviderFailure(res, err, req);
+      sendOptionalSourceFailure(res, err, req, "alerts");
     }
   });
 
