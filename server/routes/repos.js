@@ -35,6 +35,12 @@ const {
 } = require("../connectors/community/bitbucket");
 const { getConnectorConfig } = require("../core/services/connector-store");
 const { gitFailureError } = require("../core/services/git-errors");
+const {
+  detectNodeProject,
+  nodeDependenciesInstalled,
+  nodeInstallCommand,
+  nodeDevCommand,
+} = require("../core/services/node-project");
 
 // Which script starts network-tools. On Windows it must be run_windows.py: the repo's package is
 // called `nt`, like CPython's builtin, and that runner imports Flask before re-pointing `nt` to the
@@ -267,15 +273,21 @@ function registerReposRoutes({
     return normalizeGitlabCloneInfo(cloneState[String(projectId)] || null);
   }
 
+  function detectPythonProject(repoPath) {
+    return [
+      "pyproject.toml",
+      "requirements.txt",
+      "setup.py",
+      "setup.cfg",
+    ].some((name) => fs.existsSync(path.join(repoPath, name)));
+  }
+
+  // "Preparar entorno" aplica a proyectos Python (venv + pip) y Node (instalar
+  // dependencias con el gestor que indique el lockfile).
   function detectGitlabRepoEnvironment(repoPath) {
     try {
       if (!repoPath || !fs.existsSync(repoPath)) return false;
-      return [
-        "pyproject.toml",
-        "requirements.txt",
-        "setup.py",
-        "setup.cfg",
-      ].some((name) => fs.existsSync(path.join(repoPath, name)));
+      return detectPythonProject(repoPath) || !!detectNodeProject(repoPath);
     } catch (_) {
       return false;
     }
@@ -284,11 +296,22 @@ function registerReposRoutes({
   // Entrypoint que el launcher genérico de "Play" sabe arrancar. network-tools usa
   // wsgi.py con su propio pathway dedicado (puerto fijo, env vars NT_*, /healthz) —
   // a propósito NO se detecta aquí, para no pisarlo con el launcher genérico.
+  // Python va primero: un repo Flask/Django con un package.json para sus assets
+  // sigue arrancando como antes.
   function findRepoEntrypoint(repoPath) {
     try {
       if (!repoPath || !fs.existsSync(repoPath)) return null;
-      if (fs.existsSync(path.join(repoPath, "manage.py"))) return { file: "manage.py", kind: "django" };
-      if (fs.existsSync(path.join(repoPath, "app.py"))) return { file: "app.py", kind: "flask" };
+      if (fs.existsSync(path.join(repoPath, "manage.py"))) return { file: "manage.py", kind: "django", runtime: "python" };
+      if (fs.existsSync(path.join(repoPath, "app.py"))) return { file: "app.py", kind: "flask", runtime: "python" };
+      const node = detectNodeProject(repoPath);
+      if (node) {
+        return {
+          file: node.framework === "script" ? "npm run dev" : `${node.framework} dev`,
+          kind: node.framework,
+          runtime: "node",
+          node,
+        };
+      }
       return null;
     } catch (_) {
       return null;
@@ -298,13 +321,23 @@ function registerReposRoutes({
   function normalizeGitlabCloneInfo(info) {
     if (!info?.path) return info || null;
     const entry = findRepoEntrypoint(info.path);
+    const isNode = entry?.runtime === "node";
+    // Un proyecto Node está listo en cuanto tiene sus dependencias instaladas,
+    // las haya instalado Lintaya o no: un clon enlazado donde ya se corrió
+    // `npm install` puede darle Play sin pasar por "Preparar entorno".
+    const depsInstalled = isNode && nodeDependenciesInstalled(info.path, entry.node);
     return {
       ...info,
-      envSupported: typeof info.envSupported === "boolean"
+      envSupported: typeof info.envSupported === "boolean" && !isNode
         ? info.envSupported
         : detectGitlabRepoEnvironment(info.path),
+      ...(isNode && depsInstalled && info.envStatus !== "preparing" ? { envStatus: "ready" } : {}),
       playable: !!entry,
       entrypoint: entry?.file || null,
+      runtime: entry?.runtime || null,
+      framework: isNode ? entry.kind : null,
+      packageManager: isNode ? entry.node.packageManager : null,
+      depsInstalled: isNode ? depsInstalled : null,
     };
   }
 
@@ -340,6 +373,10 @@ function registerReposRoutes({
       const err = new Error("local-clone-not-found");
       err.code = "ENOCLONE";
       throw err;
+    }
+    if (!detectPythonProject(localClone.path)) {
+      const node = detectNodeProject(localClone.path);
+      if (node) return prepareNodeEnvironment(provider, projectId, localClone, node);
     }
     if (!fs.existsSync(PYTHON_BIN)) {
       const err = new Error(`python-runtime-not-found: ${PYTHON_BIN}`);
@@ -431,6 +468,63 @@ function registerReposRoutes({
       installMode,
       stdout,
       stderr,
+    };
+  }
+
+  // Instala las dependencias de un proyecto Node (Astro, Next, Vite o con un
+  // script `dev`). La salida va al log del runtime del repo mientras corre,
+  // para que la vista de Play muestre qué está pasando durante la instalación.
+  async function prepareNodeEnvironment(provider, projectId, localClone, node) {
+    const repoPath = localClone.path;
+    const install = nodeInstallCommand(node);
+    const rt = getRepoRuntime(projectId);
+    const label = [install.command === process.execPath ? "npm" : install.command, ...install.args.filter((a) => !a.endsWith("npm-cli.js"))].join(" ");
+    pushRepoLog(rt, "install", `$ ${label}`);
+
+    persistCloneState(provider, projectId, {
+      envStatus: "preparing",
+      envKind: node.packageManager,
+      envPath: path.join(repoPath, "node_modules"),
+      envError: null,
+      envPreparedAt: localClone.envPreparedAt || null,
+      envSupported: true,
+    });
+
+    let result;
+    try {
+      result = await runProcess(install.command, install.args, {
+        cwd: repoPath,
+        env: { CI: "1", npm_config_update_notifier: "false" },
+        shell: install.shell,
+        timeoutMs: 20 * 60 * 1000,
+        onOutput: (kind, chunk) => pushRepoLog(rt, kind, chunk),
+      });
+    } catch (err) {
+      pushRepoLog(rt, "install", `failed: ${err.message.split("\n").slice(-1)[0]}`);
+      if (err.code === "ENOENT") {
+        const missing = new Error(`package-manager-not-found: ${node.packageManager}`);
+        missing.code = "ENOPKGMANAGER";
+        throw missing;
+      }
+      throw err;
+    }
+    pushRepoLog(rt, "install", "dependencies installed");
+
+    const prepared = persistCloneState(provider, projectId, {
+      envStatus: "ready",
+      envKind: node.packageManager,
+      envPath: path.join(repoPath, "node_modules"),
+      envPreparedAt: new Date().toISOString(),
+      envError: null,
+      envSupported: true,
+    });
+
+    return {
+      ok: true,
+      localClone: normalizeGitlabCloneInfo(prepared),
+      installMode: node.packageManager,
+      stdout: result.stdout,
+      stderr: result.stderr,
     };
   }
 
@@ -649,7 +743,10 @@ function registerReposRoutes({
   }
 
   function pushRepoLog(rt, kind, chunk) {
-    const text = String(chunk || "").replace(/\r/g, "");
+    // Sin códigos de color ANSI: el log se muestra como texto plano en el visor,
+    // y no todos los dev servers respetan NO_COLOR/FORCE_COLOR=0.
+    // eslint-disable-next-line no-control-regex
+    const text = String(chunk || "").replace(/\r/g, "").replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "");
     for (const line of text.split("\n")) {
       if (!line.trim()) continue;
       rt.logs.push(`[${kind}] ${line}`);
@@ -670,10 +767,17 @@ function registerReposRoutes({
     }
   }
 
-  async function waitForRepoReady(port, timeoutMs = 20000) {
+  // `child`, si se pasa, corta la espera en cuanto el proceso muere: un dev
+  // server que falla al compilar no debe tener a Play esperando el timeout entero.
+  async function waitForRepoReady(port, timeoutMs = 20000, child = null) {
     const started = Date.now();
     let lastProbe = null;
     while (Date.now() - started < timeoutMs) {
+      if (child && child.exitCode !== null) {
+        const err = new Error(`repo-app-exited: exit ${child.exitCode}`);
+        err.lastProbe = lastProbe;
+        throw err;
+      }
       lastProbe = await probeRepoHealth(port);
       if (lastProbe.ok) return lastProbe;
       await new Promise((resolve) => setTimeout(resolve, 500));
@@ -711,19 +815,22 @@ function registerReposRoutes({
       err.code = "ENOCLONE";
       throw err;
     }
-    if (localClone.envStatus !== "ready") {
-      const err = new Error("env-not-ready");
-      err.code = "ENOENV";
-      throw err;
-    }
     const entry = findRepoEntrypoint(localClone.path);
     if (!entry) {
       const err = new Error("no-entrypoint-found");
       err.code = "ENOENTRYPOINT";
       throw err;
     }
-    const pythonBin = findNetworkToolsPythonBin(localClone.path);
-    if (!pythonBin) {
+    const isNode = entry.runtime === "node";
+    // Python exige el venv que dejó "Preparar entorno"; Node solo necesita sus
+    // dependencias en node_modules, vengan de donde vengan.
+    if (isNode ? !localClone.depsInstalled : localClone.envStatus !== "ready") {
+      const err = new Error(isNode ? "node-deps-not-installed" : "env-not-ready");
+      err.code = isNode ? "ENODEPS" : "ENOENV";
+      throw err;
+    }
+    const pythonBin = isNode ? null : findNetworkToolsPythonBin(localClone.path);
+    if (!isNode && !pythonBin) {
       const err = new Error("python-runtime-not-found");
       err.code = "ENOPYTHON";
       throw err;
@@ -740,22 +847,39 @@ function registerReposRoutes({
         return { url: rt.url, status: "running", alreadyRunning: true, health };
       }
     }
+    // La primera compilación de un dev server de JS (Astro, Next) tarda bastante
+    // más que levantar Flask; con 20 s Play se rendía mientras seguía compilando.
+    const readyTimeoutMs = isNode ? 90000 : 20000;
     if (rt.child && rt.status === "starting") {
-      const ready = await waitForRepoReady(rt.port);
+      const ready = await waitForRepoReady(rt.port, readyTimeoutMs);
       rt.status = "running";
       return { url: rt.url, status: "running", alreadyRunning: true, health: ready };
     }
 
     const port = await getFreePort();
     const url = `http://127.0.0.1:${port}`;
-    const args = entry.kind === "django" ? [entry.file, "runserver", `127.0.0.1:${port}`] : [entry.file];
-    const child = spawn(pythonBin, args, {
-      cwd: localClone.path,
-      env: { ...process.env, PORT: String(port), FLASK_RUN_PORT: String(port), PYTHONUNBUFFERED: "1" },
-      detached: false,
-      windowsHide: true,
-      stdio: ["ignore", "pipe", "pipe"],
-    });
+    let child;
+    if (isNode) {
+      const dev = nodeDevCommand(localClone.path, entry.node, port);
+      pushRepoLog(rt, "play", `$ ${entry.file} --port ${port}${entry.node.appDir ? ` (en ${entry.node.appDir})` : ""}`);
+      child = spawn(dev.command, dev.args, {
+        cwd: dev.cwd || localClone.path,
+        env: { ...process.env, ...dev.env },
+        detached: false,
+        windowsHide: true,
+        shell: dev.shell,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+    } else {
+      const args = entry.kind === "django" ? [entry.file, "runserver", `127.0.0.1:${port}`] : [entry.file];
+      child = spawn(pythonBin, args, {
+        cwd: localClone.path,
+        env: { ...process.env, PORT: String(port), FLASK_RUN_PORT: String(port), PYTHONUNBUFFERED: "1" },
+        detached: false,
+        windowsHide: true,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+    }
 
     rt.child = child;
     rt.pid = child.pid;
@@ -768,7 +892,7 @@ function registerReposRoutes({
     watchRepoProcess(rt, child);
 
     try {
-      const ready = await waitForRepoReady(port);
+      const ready = await waitForRepoReady(port, readyTimeoutMs, child);
       rt.status = "running";
       rt.lastError = null;
       return { url, status: "running", alreadyRunning: false, health: ready };
@@ -781,7 +905,12 @@ function registerReposRoutes({
 
   function stopRepoProcess(projectId) {
     const rt = getRepoRuntime(projectId);
-    if (rt.child && !rt.child.killed) {
+    const pid = rt.pid || rt.child?.pid;
+    if (process.platform === "win32" && pid) {
+      // Next.js y el reloader de Django/Flask dejan procesos hijos que retienen
+      // el puerto; /T se lleva el árbol entero (como en network-tools).
+      try { spawn("taskkill", ["/PID", String(pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" }); } catch (_) {}
+    } else if (rt.child && !rt.child.killed) {
       try { rt.child.kill(); } catch (_) {}
     } else if (rt.pid) {
       try { process.kill(rt.pid); } catch (_) {}
@@ -895,13 +1024,22 @@ function registerReposRoutes({
     vscodeWebRuntime.lastError = null;
   }
 
-  function runProcess(command, args, { cwd, env, timeoutMs = 20 * 60 * 1000 } = {}) {
+  // `onOutput(kind, chunk)` lets a caller stream the output while it runs (the
+  // Node dependency install shows it in the repo's runtime log); `shell` is
+  // only for package-manager shims (pnpm.cmd, yarn.cmd) that Windows cannot
+  // spawn without one — their arguments are fixed by the caller, never user input.
+  function runProcess(command, args, { cwd, env, timeoutMs = 20 * 60 * 1000, shell = false, onOutput } = {}) {
     return new Promise((resolve, reject) => {
       const child = spawn(command, args, {
         cwd,
         env: { ...process.env, ...(env || {}) },
         windowsHide: true,
+        shell,
       });
+      if (onOutput) {
+        child.stdout?.on("data", (chunk) => onOutput("stdout", chunk));
+        child.stderr?.on("data", (chunk) => onOutput("stderr", chunk));
+      }
 
       let stdout = "";
       let stderr = "";
@@ -1206,7 +1344,10 @@ function registerReposRoutes({
         return sendAppError(res, AppError.notFound("No local clone found"), req);
       }
       if (err.code === "ENOPYPROJECT") {
-        return sendAppError(res, AppError.badRequest("Este repositorio no parece ser un proyecto Python preparado para venv."), req);
+        return sendAppError(res, AppError.badRequest("Este repositorio no parece ser un proyecto Python ni Node que se pueda preparar."), req);
+      }
+      if (err.code === "ENOPKGMANAGER") {
+        return sendAppError(res, AppError.unprocessable(`Este proyecto usa ${err.message.split(": ")[1]} y no está instalado en el equipo donde corre Lintaya.`, { code: "PACKAGE_MANAGER_NOT_FOUND" }), req);
       }
       return sendAppError(res, AppError.badGateway("Unable to prepare repository environment", {
         cause: err,
@@ -1865,7 +2006,11 @@ function registerReposRoutes({
   app.get("/api/connectors/:provider/runtimes", requireAuth, async (req, res) => {
     const out = {};
     for (const [id, rt] of repoRuntimes.entries()) {
-      if (rt.port) {
+      // Un proceso propio que sigue vivo ya informa su estado por sus eventos
+      // (exit/error): sondearlo en cada poll solo llenaba su propio log con un
+      // GET / por segundo mientras el visor mostraba ese mismo log.
+      const ownChildAlive = rt.child && rt.child.exitCode === null && rt.status === "running";
+      if (rt.port && !ownChildAlive) {
         const health = await probeRepoHealth(rt.port);
         if (health.ok) rt.status = "running";
         else if (rt.status === "running") rt.status = "stopped";
@@ -1886,7 +2031,8 @@ function registerReposRoutes({
       const knownErrors = {
         ENOCLONE: () => AppError.notFound("Este repo no está clonado localmente."),
         ENOENV: () => AppError.conflict("Prepara el entorno (venv) antes de darle Play."),
-        ENOENTRYPOINT: () => AppError.unprocessable("No encontré un app.py ni manage.py en este repo — Play no sabe cómo arrancarlo."),
+        ENODEPS: () => AppError.conflict("Instala las dependencias (Preparar entorno) antes de darle Play.", { reason: "node-deps-missing" }),
+        ENOENTRYPOINT: () => AppError.unprocessable("No encontré un app.py, un manage.py ni un proyecto Node con dev server en este repo — Play no sabe cómo arrancarlo."),
         ENOPYTHON: () => AppError.unprocessable("No encontré el intérprete de Python del venv.", { code: "PYTHON_NOT_FOUND" }),
       };
       const appError = knownErrors[err.code]?.()

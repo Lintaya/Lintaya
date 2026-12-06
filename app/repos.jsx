@@ -673,7 +673,7 @@ function RepoCard({ repo, providerLabel, onSelect, onClone, onLinkExisting, clon
               e.stopPropagation();
               await onPrepareEnv(repo);
             }}
-          >{envBusy ? "⟳ Preparando…" : (repo.localClone.envStatus === "ready" ? window.I18N.t("ui.repos.refreshEnvironment", "↻ Refresh environment") : "⚙ Preparar entorno")}</button>
+          >{envBusy ? "⟳ Preparando…" : repo.localClone.runtime === "node" ? (repo.localClone.depsInstalled ? "↻ Reinstalar dependencias" : "⬇ Instalar dependencias") : (repo.localClone.envStatus === "ready" ? window.I18N.t("ui.repos.refreshEnvironment", "↻ Refresh environment") : "⚙ Preparar entorno")}</button>
         )}
         {!isLocal && (
           <button
@@ -3540,7 +3540,7 @@ function RepoDetail({ repo, onClose, onClone, onLinkExisting, cloning, onPlayNet
                 cursor: envBusy ? "wait" : "pointer",
               }}
               disabled={envBusy}
-            >{envBusy ? "⟳ Preparando…" : (repo.localClone.envStatus === "ready" ? window.I18N.t("ui.repos.refreshEnvironment", "↻ Refresh environment") : "⚙ Preparar entorno")}</button>
+            >{envBusy ? "⟳ Preparando…" : repo.localClone.runtime === "node" ? (repo.localClone.depsInstalled ? "↻ Reinstalar dependencias" : "⬇ Instalar dependencias") : (repo.localClone.envStatus === "ready" ? window.I18N.t("ui.repos.refreshEnvironment", "↻ Refresh environment") : "⚙ Preparar entorno")}</button>
           )}
           {!isLocal && (
             <button
@@ -3695,6 +3695,10 @@ function ReposView({ provider = "gitlab", connectorType, connectorName }) {
   const [showHidden, setShowHidden] = useState(false);
   const [repoRuntimes, setRepoRuntimes] = useState({});
   const [playingRepoId, setPlayingRepoId] = useState(null);
+  // Instalar dependencias de un proyecto Node corre los scripts de instalación
+  // de sus paquetes: la primera vez se pide confirmación. `thenPlay` encadena
+  // el Play que la disparó una vez instaladas.
+  const [confirmInstall, setConfirmInstall] = useState(null);
 
   const tagProvider = useCallback((list) => (list || []).map(r => ({ ...r, provider })), [provider]);
 
@@ -3792,9 +3796,22 @@ function ReposView({ provider = "gitlab", connectorType, connectorName }) {
     setSelected(curr => curr?.id === repoId ? { ...curr, localClone } : curr);
   }, []);
 
-  const prepareEnv = useCallback(async (repo) => {
-    if (!repo?.id || preparingEnvId === repo.id) return;
+  // `confirmed` salta el aviso de instalación (ya lo aceptó el usuario);
+  // devuelve el localClone actualizado, o null si falló o quedó a la espera
+  // de confirmación.
+  const prepareEnv = useCallback(async (repo, { confirmed = false, thenPlay = false } = {}) => {
+    if (!repo?.id || preparingEnvId === repo.id) return null;
+    const isNode = repo.localClone?.runtime === "node";
+    if (isNode && !confirmed && !repo.localClone?.depsInstalled) {
+      setConfirmInstall({ repo, thenPlay });
+      return null;
+    }
     setPreparingEnvId(repo.id);
+    // En Node la instalación puede tardar minutos: el visor se abre ya con el
+    // log en vivo en vez de dejar un botón "Preparando…" sin más señal.
+    if (isNode) {
+      setBrowserTarget({ url: null, phase: "installing", label: repo.name, app: { name: repo.name, color: "#0ea5e9" }, logs: { provider, repoId: repo.id } });
+    }
     try {
       const r = await window.HQ_API.request(`/api/connectors/${provider}/projects/${encodeURIComponent(repo.id)}/prepare-env`, { method: "POST" });
       const localClone = {
@@ -3804,12 +3821,16 @@ function ReposView({ provider = "gitlab", connectorType, connectorName }) {
       setRepos(prev => prev.map(item => item.id === repo.id ? { ...item, localClone } : item));
       setSelected(curr => curr?.id === repo.id ? { ...curr, localClone } : curr);
       toast(`Entorno listo · ${r.installMode || "venv"}`, "ok");
+      if (isNode && !thenPlay) setBrowserTarget(t => (t?.logs?.repoId === repo.id && !t.url ? { ...t, phase: "installed" } : t));
+      return localClone;
     } catch (e) {
       toast(window.I18N.t("ui.repos.prepareFailed", "Could not prepare the environment:") + " " + e.message, "error");
+      if (isNode) setBrowserTarget(t => (t?.logs?.repoId === repo.id && !t.url ? { ...t, phase: "error" } : t));
+      return null;
     } finally {
       setPreparingEnvId(null);
     }
-  }, [preparingEnvId]);
+  }, [preparingEnvId, provider]);
 
   const playNetworkTools = useCallback(async (repo, isRunning, opts = {}) => {
     if (!repo?.localClone?.path) return;
@@ -3864,7 +3885,19 @@ function ReposView({ provider = "gitlab", connectorType, connectorName }) {
 
   const playGenericRepo = useCallback(async (repo, isRunning) => {
     if (!repo?.localClone?.path) return;
+    const app = { name: repo.name, color: "#0ea5e9" };
+    const logs = { provider, repoId: repo.id };
+    // Proyecto Node sin dependencias: primero instalarlas (con confirmación) y
+    // después seguir con este mismo Play.
+    if (!isRunning && repo.localClone.runtime === "node" && !repo.localClone.depsInstalled) {
+      const localClone = await prepareEnv(repo, { thenPlay: true });
+      if (!localClone) return;
+      repo = { ...repo, localClone };
+    }
     setPlayingRepoId(repo.id);
+    // El visor se abre mientras arranca, con el log del proceso: la primera
+    // compilación de un dev server puede tardar y así se ve qué está haciendo.
+    if (!isRunning) setBrowserTarget({ url: null, phase: "starting", label: repo.name, app, logs });
     try {
       let runtime;
       if (!isRunning) {
@@ -3875,18 +3908,15 @@ function ReposView({ provider = "gitlab", connectorType, connectorName }) {
         runtime = runtime[repo.id];
       }
       setRepoRuntimes(prev => ({ ...prev, [repo.id]: runtime }));
-      setBrowserTarget({
-        url: runtime?.url,
-        label: repo.name,
-        app: { name: repo.name, color: "#0ea5e9" },
-      });
+      setBrowserTarget({ url: runtime?.url, label: repo.name, app, logs });
     } catch (e) {
       toast(window.I18N.t("ui.repos.startFailed", "Could not open {0}: ", { 0: repo.name }) + e.message, "error");
+      setBrowserTarget(t => (t?.logs?.repoId === repo.id && !t.url ? { ...t, phase: "error" } : t));
     } finally {
       setPlayingRepoId(null);
       loadRepoRuntimes();
     }
-  }, [loadRepoRuntimes, provider]);
+  }, [loadRepoRuntimes, provider, prepareEnv]);
 
   const stopGenericRepo = useCallback(async (repo) => {
     setPlayingRepoId(repo.id);
@@ -4084,7 +4114,25 @@ function ReposView({ provider = "gitlab", connectorType, connectorName }) {
           url={browserTarget.url}
           title={browserTarget.app?.name || browserTarget.label}
           appColor={browserTarget.app?.color}
+          logs={browserTarget.logs}
+          phase={browserTarget.phase}
           onClose={() => setBrowserTarget(null)}
+        />
+      )}
+      {confirmInstall && (
+        <window.ConfirmModal
+          title={`Instalar dependencias de ${confirmInstall.repo.name}`}
+          message={`Lintaya va a correr "${confirmInstall.repo.localClone?.packageManager || "npm"} install" en ${confirmInstall.repo.localClone?.path}. Eso ejecuta los scripts de instalación de sus paquetes en este equipo, así que hazlo solo con repos en los que confíes.`}
+          confirmLabel="Instalar"
+          onClose={() => setConfirmInstall(null)}
+          onConfirm={() => {
+            // Sin await: el modal cierra de inmediato y el progreso de la
+            // instalación se sigue en el visor con el log en vivo.
+            const { repo, thenPlay } = confirmInstall;
+            prepareEnv(repo, { confirmed: true, thenPlay }).then((localClone) => {
+              if (localClone && thenPlay) playGenericRepo({ ...repo, localClone }, false);
+            });
+          }}
         />
       )}
     </div>
@@ -4094,29 +4142,136 @@ function ReposView({ provider = "gitlab", connectorType, connectorName }) {
 // Full-screen viewer for an app a repo runs locally (network-tools, VS Code Web, a Play'd dev
 // server). Open/Play used to hand the URL to window.AppBrowser, which nothing defines, so the click
 // started the app and then showed nothing. A shell-provided AppBrowser still wins when present.
-function RepoAppBrowser({ url, title, appColor, onClose }) {
+function RepoAppBrowser({ url, title, appColor, onClose, logs, phase }) {
   const Viewer = window.AppBrowser || RepoIframeViewer;
-  return <Viewer url={url} title={title} appColor={appColor} onClose={onClose} />;
+  return <Viewer url={url} title={title} appColor={appColor} onClose={onClose} logs={logs} phase={phase} />;
 }
 
-function RepoIframeViewer({ url, title, appColor, onClose }) {
+// Log en vivo del runtime de un repo (instalación de dependencias + salida del
+// dev server), leído de GET /api/connectors/:provider/runtimes cada segundo.
+function useRepoRuntimeLogs(logs) {
+  const [lines, setLines] = useState([]);
+  useEffect(() => {
+    if (!logs?.provider || logs.repoId == null) return undefined;
+    let alive = true;
+    const load = () => window.HQ_API.request(`/api/connectors/${logs.provider}/runtimes`)
+      .then((all) => { if (alive) setLines(all?.[logs.repoId]?.logs || []); })
+      .catch(() => {});
+    load();
+    const timer = setInterval(load, 1000);
+    return () => { alive = false; clearInterval(timer); };
+  }, [logs?.provider, logs?.repoId]);
+  return lines;
+}
+
+// Última ruta abierta por app (clave: el repo, no la URL: el puerto cambia en
+// cada Play). sessionStorage: sobrevive a recargar
+// la pestaña, no se arrastra a otra sesión.
+const RUNTIME_PATH_KEY = "lintaya.runtimePaths";
+function lastRuntimePath(key) {
+  try { return JSON.parse(sessionStorage.getItem(RUNTIME_PATH_KEY) || "{}")[key] || null; } catch (_) { return null; }
+}
+function rememberRuntimePath(key, pathPart) {
+  try {
+    const all = JSON.parse(sessionStorage.getItem(RUNTIME_PATH_KEY) || "{}");
+    all[key] = pathPart;
+    sessionStorage.setItem(RUNTIME_PATH_KEY, JSON.stringify(all));
+  } catch (_) { /* sin storage: solo se pierde el recuerdo de la ruta */ }
+}
+
+const RUNTIME_PHASE_LABELS = {
+  installing: "Instalando dependencias…",
+  installed: "Dependencias instaladas. Dale Play para arrancarlo.",
+  starting: "Arrancando el servidor de desarrollo…",
+  error: "Falló — revisa el log de abajo.",
+};
+
+function RepoIframeViewer({ url, title, appColor, onClose, logs, phase }) {
+  const lines = useRepoRuntimeLogs(logs);
+  // Con la app arriba el log queda plegado; mientras no hay URL (instalando,
+  // arrancando o con error) el log es lo único que hay que ver.
+  const [logsOpen, setLogsOpen] = useState(false);
+  const showLogs = !!logs && (!url || logsOpen);
+  const logRef = useRef(null);
   useEffect(() => {
     const onKey = (e) => { if (e.key === "Escape") onClose(); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
+  useEffect(() => {
+    if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
+  }, [lines, showLogs]);
+  const working = !url && (phase === "installing" || phase === "starting");
+  // Ruta dentro de la app: un sitio puede no servir nada en "/" (p. ej. uno
+  // con i18n que solo tiene /es/ y /en/), así que se puede cambiar a mano. La
+  // última ruta de cada app se recuerda: cerrar el visor y volver con "Open"
+  // regresaba a "/" y había que escribirla otra vez.
+  const pathKey = logs?.repoId != null ? `repo:${logs.repoId}` : url;
+  const initialPath = () => (url && lastRuntimePath(pathKey)) || "/";
+  const [address, setAddress] = useState(initialPath);
+  const [src, setSrc] = useState(() => (url ? new URL(initialPath(), url).href : url));
+  useEffect(() => {
+    const p = initialPath();
+    setAddress(p);
+    setSrc(url ? new URL(p, url).href : url);
+  }, [url]);
+  const go = (e) => {
+    e.preventDefault();
+    if (!url) return;
+    const pathPart = address.trim().startsWith("/") ? address.trim() : `/${address.trim()}`;
+    rememberRuntimePath(pathKey, pathPart);
+    setSrc(new URL(pathPart, url).href);
+  };
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 700, background: "white", display: "flex", flexDirection: "column" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 12px", borderBottom: "1px solid var(--border)" }}>
         <span style={{ width: 10, height: 10, borderRadius: 999, background: appColor || "var(--muted-fg)", flexShrink: 0 }} />
         <span style={{ fontSize: 13, fontWeight: 600 }}>{title}</span>
-        <span style={{ fontSize: 12, color: "var(--muted-fg)", fontFamily: "var(--font-mono)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{url}</span>
-        <a href={url} target="_blank" rel="noopener noreferrer" style={{ marginLeft: "auto", fontSize: 12, whiteSpace: "nowrap" }}>
-          ↗ {window.I18N?.t("ui.repos.openInNewTab", "Open in new tab") || "Open in new tab"}
-        </a>
-        <button onClick={onClose} aria-label="Close" style={{ background: "none", border: 0, cursor: "pointer", color: "var(--muted-fg)", fontSize: 20, lineHeight: 1 }}>×</button>
+        {url && logs ? (
+          <form onSubmit={go} style={{ display: "flex", alignItems: "center", gap: 0, minWidth: 0, flex: "0 1 420px" }}>
+            <span style={{ fontSize: 12, color: "var(--muted-fg)", fontFamily: "var(--font-mono)", whiteSpace: "nowrap" }}>{url.replace(/\/$/, "")}</span>
+            <input value={address} onChange={e => setAddress(e.target.value)} aria-label="Ruta" spellCheck={false}
+              style={{ flex: 1, minWidth: 60, height: 24, padding: "0 6px", marginLeft: 2, border: "1px solid var(--border)", borderRadius: 5, fontSize: 12, fontFamily: "var(--font-mono)" }} />
+          </form>
+        ) : (
+          <span style={{ fontSize: 12, color: phase === "error" && !url ? "var(--err)" : "var(--muted-fg)", fontFamily: url ? "var(--font-mono)" : "inherit", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            {url || RUNTIME_PHASE_LABELS[phase] || ""}
+          </span>
+        )}
+        <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 12 }}>
+          {logs && url && (
+            <button onClick={() => setLogsOpen(v => !v)} style={{ background: "none", border: 0, cursor: "pointer", fontSize: 12, color: "var(--accent)", fontFamily: "inherit", whiteSpace: "nowrap" }}>
+              {logsOpen ? "▾ Ocultar log" : "▸ Ver log"}
+            </button>
+          )}
+          {url && (
+            <a href={src || url} target="_blank" rel="noopener noreferrer" style={{ fontSize: 12, whiteSpace: "nowrap" }}>
+              ↗ {window.I18N?.t("ui.repos.openInNewTab", "Open in new tab") || "Open in new tab"}
+            </a>
+          )}
+          <button onClick={onClose} aria-label="Close" style={{ background: "none", border: 0, cursor: "pointer", color: "var(--muted-fg)", fontSize: 20, lineHeight: 1 }}>×</button>
+        </div>
       </div>
-      <iframe src={url} title={title} style={{ flex: 1, width: "100%", border: 0 }} />
+      {url
+        ? <iframe key={src || url} src={src || url} title={title} style={{ flex: 1, width: "100%", border: 0, minHeight: 0 }} />
+        : !logs && <div style={{ flex: 1 }} />}
+      {showLogs && (
+        <div style={{ display: "flex", flexDirection: "column", flex: url ? "0 0 220px" : 1, minHeight: 0, borderTop: url ? "1px solid var(--border)" : 0, background: "#0b1a2e" }}>
+          {working && (
+            <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 12px", color: "#cbd5e1", fontSize: 12 }}>
+              <style>{`@keyframes lintaya-sync-spin{to{transform:rotate(360deg)}}`}</style>
+              <span aria-hidden="true" style={{ display: "inline-block", animation: "lintaya-sync-spin .9s linear infinite" }}>⟳</span>
+              {RUNTIME_PHASE_LABELS[phase]}
+            </div>
+          )}
+          <pre ref={logRef} role="log" aria-live="polite" style={{
+            flex: 1, minHeight: 0, margin: 0, padding: "8px 12px", overflow: "auto",
+            color: "#e2e8f0", fontSize: 11.5, lineHeight: 1.5, fontFamily: "var(--font-mono)", whiteSpace: "pre-wrap", wordBreak: "break-word",
+          }}>
+            {lines.length ? lines.join("\n") : "Esperando salida…"}
+          </pre>
+        </div>
+      )}
     </div>
   );
 }

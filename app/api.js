@@ -136,8 +136,9 @@
   // Every connector sync goes through here, from whichever view asked for it,
   // so this is the one place that can tell the shell "something is syncing"
   // without each caller remembering to. The sidebar draws its loading beam
-  // from this count.
-  const SYNC_PATH = /^\/api\/connectors\/.+\/sync$/;
+  // from this count. Cloning a repository and preparing its environment are
+  // the other long waits a connector has, so they light the beam too.
+  const SYNC_PATH = /^\/api\/connectors\/.+\/(sync|clone|prepare-env)$/;
   let syncsInFlight = 0;
   function announceSyncs(delta) {
     syncsInFlight = Math.max(0, syncsInFlight + delta);
