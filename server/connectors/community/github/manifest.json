@@ -13,6 +13,8 @@
     "pull-requests.read",
     "deployments.read",
     "workflows.read",
+    "workflows.variables.write",
+    "workflows.run",
     "commits.read"
   ],
   "implementation": {

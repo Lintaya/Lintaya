@@ -76,7 +76,7 @@ test("builds the New connection catalog from manifests and safe schema metadata"
     displayName: "GitHub",
     tier: "community",
     lifecycle: "beta",
-    capabilities: ["repositories.read", "repositories.create", "repositories.clone", "pull-requests.read", "deployments.read", "workflows.read", "commits.read"],
+    capabilities: ["repositories.read", "repositories.create", "repositories.clone", "pull-requests.read", "deployments.read", "workflows.read", "workflows.variables.write", "workflows.run", "commits.read"],
     instantiable: true,
     config: {
       title: "GitHub connector configuration",

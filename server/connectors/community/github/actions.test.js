@@ -92,11 +92,11 @@ test("github.status rejects unexpected input per its inputSchema", async () => {
   );
 });
 
-test("registerGithubActions registers exactly its seven actions, all under connectorTypeId github", () => {
+test("registerGithubActions registers exactly its nine actions, all under connectorTypeId github", () => {
   const registry = createActionRegistry();
   registerGithubActions({ registry, request: async () => ({}), sync: async () => ({ projects: [], deployments: [], commits: [] }) });
   const actions = registry.listActionsForType("github");
-  assert.deepEqual(actions.map((a) => a.id).sort(), ["approve-pull-request", "create-pull-request", "create-repository", "merge-pull-request", "status", "sync", "update-pull-request"]);
+  assert.deepEqual(actions.map((a) => a.id).sort(), ["approve-pull-request", "create-pull-request", "create-repository", "merge-pull-request", "run-workflow", "set-actions-variables", "status", "sync", "update-pull-request"]);
   assert.equal(registry.getAction("github", "status").effect, "read");
   assert.equal(registry.getAction("github", "sync").effect, "write");
   assert.equal(registry.getAction("github", "create-repository").effect, "write");
@@ -105,6 +105,8 @@ test("registerGithubActions registers exactly its seven actions, all under conne
   assert.equal(registry.getAction("github", "approve-pull-request").effect, "write");
   assert.equal(registry.getAction("github", "update-pull-request").effect, "write");
   assert.equal(registry.getAction("github", "create-pull-request").effect, "write");
+  assert.equal(registry.getAction("github", "set-actions-variables").effect, "write");
+  assert.equal(registry.getAction("github", "run-workflow").effect, "write");
   // Fusionar reescribe la rama destino y no se deshace con un clic: es la unica
   // destructiva del conector, y eso es lo que la manda al Approval Center.
   assert.equal(registry.getAction("github", "merge-pull-request").effect, "destructive");
@@ -313,4 +315,130 @@ test("github.create-repository refuses to run without an explicit visibility", a
     (error) => error.code === "BAD_REQUEST",
   );
   assert.equal(requested, false);
+});
+
+test("github.set-actions-variables creates new variables and updates the ones GitHub already has", async () => {
+  const calls = [];
+  const { executeAction } = setup({
+    seed: { "connector-config-github": { baseUrl: "https://api.github.com", token: "t" } },
+    request: async (baseUrl, token, path, method, body) => {
+      calls.push({ path, method, body });
+      if (method === "POST" && body.name === "SITE_BUCKET") {
+        const error = new Error("HTTP 409: Already exists");
+        error.status = 409;
+        throw error;
+      }
+      return null;
+    },
+  });
+
+  const result = await executeAction({
+    connectionId: "github",
+    actionId: "set-actions-variables",
+    input: { project: "octo/site", variables: { AWS_REGION: "us-east-1", SITE_BUCKET: "site-bucket" } },
+  });
+
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.result, { project: "octo/site", created: ["AWS_REGION"], updated: ["SITE_BUCKET"] });
+  assert.deepEqual(calls, [
+    { path: "/repos/octo/site/actions/variables", method: "POST", body: { name: "AWS_REGION", value: "us-east-1" } },
+    { path: "/repos/octo/site/actions/variables", method: "POST", body: { name: "SITE_BUCKET", value: "site-bucket" } },
+    { path: "/repos/octo/site/actions/variables/SITE_BUCKET", method: "PATCH", body: { name: "SITE_BUCKET", value: "site-bucket" } },
+  ]);
+});
+
+test("github.set-actions-variables surfaces errors other than 409 instead of retrying as an update", async () => {
+  const calls = [];
+  const { executeAction } = setup({
+    seed: { "connector-config-github": { baseUrl: "https://api.github.com", token: "t" } },
+    request: async (baseUrl, token, path, method) => {
+      calls.push(method);
+      const error = new Error("HTTP 403: Resource not accessible by personal access token");
+      error.status = 403;
+      throw error;
+    },
+  });
+
+  const result = await executeAction({
+    connectionId: "github",
+    actionId: "set-actions-variables",
+    input: { project: "octo/site", variables: { AWS_REGION: "us-east-1" } },
+  }).catch((error) => ({ ok: false, error }));
+  assert.equal(result.ok, false);
+  assert.deepEqual(calls, ["POST"]);
+});
+
+test("github.set-actions-variables rejects names GitHub would refuse, and empty batches, before writing anything", async () => {
+  for (const variables of [{ OK_NAME: "x", GITHUB_TOKEN: "x" }, { OK_NAME: "x", "1BAD": "x" }, { OK_NAME: "x", "has-dash": "x" }, {}]) {
+    let requested = false;
+    const { executeAction } = setup({
+      seed: { "connector-config-github": { baseUrl: "https://api.github.com", token: "t" } },
+      request: async () => { requested = true; return null; },
+    });
+    await assert.rejects(
+      () => executeAction({ connectionId: "github", actionId: "set-actions-variables", input: { project: "octo/site", variables } }),
+      (error) => error.code === "BAD_REQUEST",
+    );
+    assert.equal(requested, false);
+  }
+});
+test("github.run-workflow dispatches on the given ref and returns the run GitHub started", async () => {
+  let calledWith = null;
+  const { executeAction } = setup({
+    seed: { "connector-config-github": { baseUrl: "https://api.github.com", token: "t" } },
+    request: async (baseUrl, token, path, method, body) => {
+      calledWith = { path, method, body };
+      return { workflow_run_id: 4242, run_url: "https://api.github.com/repos/octo/site/actions/runs/4242", html_url: "https://github.com/octo/site/actions/runs/4242" };
+    },
+  });
+
+  const result = await executeAction({
+    connectionId: "github",
+    actionId: "run-workflow",
+    input: { project: "octo/site", workflow: "deploy.yml", ref: "main" },
+  });
+
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.result, {
+    project: "octo/site", workflow: "deploy.yml", ref: "main", runId: 4242, webUrl: "https://github.com/octo/site/actions/runs/4242",
+  });
+  assert.deepEqual(calledWith, {
+    path: "/repos/octo/site/actions/workflows/deploy.yml/dispatches",
+    method: "POST",
+    body: { ref: "main", return_run_details: true },
+  });
+});
+
+test("github.run-workflow still succeeds when GitHub answers 204 without run details", async () => {
+  const { executeAction } = setup({
+    seed: { "connector-config-github": { baseUrl: "https://api.github.com", token: "t" } },
+    request: async () => "",
+  });
+  const result = await executeAction({
+    connectionId: "github",
+    actionId: "run-workflow",
+    input: { project: "octo/site", workflow: "deploy.yml", ref: "main", inputs: { environment: "staging" } },
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.result.runId, null);
+  assert.equal(result.result.webUrl, null);
+});
+
+test("github.run-workflow needs an explicit ref and a plain workflow name before calling GitHub", async () => {
+  for (const input of [
+    { project: "octo/site", workflow: "deploy.yml" },
+    { project: "octo/site", workflow: "../../other/deploy.yml", ref: "main" },
+    { project: "octo/site", workflow: "deploy", ref: "main" },
+  ]) {
+    let requested = false;
+    const { executeAction } = setup({
+      seed: { "connector-config-github": { baseUrl: "https://api.github.com", token: "t" } },
+      request: async () => { requested = true; return ""; },
+    });
+    await assert.rejects(
+      () => executeAction({ connectionId: "github", actionId: "run-workflow", input }),
+      (error) => error.code === "BAD_REQUEST",
+    );
+    assert.equal(requested, false);
+  }
 });

@@ -17,7 +17,7 @@ hasta el 2028-03-10).
 ## Capacidades
 
 `repositories.read`, `repositories.clone`, `pull-requests.read`,
-`deployments.read`, `workflows.read`, `commits.read`
+`deployments.read`, `workflows.read`, `workflows.variables.write`, `workflows.run`, `commits.read`
 
 ## Acciones
 

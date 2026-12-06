@@ -314,10 +314,71 @@ async function createGithubRepository(cfg, input, options = {}) {
   };
 }
 
+// Creates or updates repository-level GitHub Actions variables (the `vars.*`
+// a workflow reads). Variables are plain configuration — GitHub shows their
+// values to anyone who can read the repository settings — so this is for
+// things like a bucket name or a role ARN, never for credentials: those
+// belong in Actions secrets, which this connector does not write.
+//
+// GitHub has no upsert: POST creates and answers 409 when the name is taken,
+// PATCH updates and answers 404 when it is not. Creating first and updating
+// on 409 costs one call for a new variable and two for an existing one.
+async function setGithubActionsVariables(cfg, input, options = {}) {
+  const request = options.request || githubRequest;
+  const project = String(input?.project || "").trim();
+  if (!project) throw new Error("project is required");
+  const base = `/repos/${project}/actions/variables`;
+  const created = [];
+  const updated = [];
+  for (const [name, value] of Object.entries(input?.variables || {})) {
+    try {
+      await request(cfg.baseUrl, cfg.token, base, "POST", { name, value: String(value) });
+      created.push(name);
+    } catch (error) {
+      if (error?.status !== 409) throw error;
+      await request(cfg.baseUrl, cfg.token, `${base}/${encodeURIComponent(name)}`, "PATCH", { name, value: String(value) });
+      updated.push(name);
+    }
+  }
+  return { project, created, updated };
+}
+
+// Starts a workflow that declares `workflow_dispatch`. `workflow` is the file
+// name (deploy.yml) or its numeric id; `ref` is the branch or tag to run it on
+// and is required — the default branch is a guess, and running a deploy from
+// the wrong branch is exactly the mistake to avoid.
+//
+// GitHub answers 204 with no body unless asked for the run's details, which it
+// returns (workflow_run_id, run_url, html_url) when `return_run_details` is
+// set; without them the caller would have to guess which of the next runs is
+// this one. A 422 means the workflow has no workflow_dispatch trigger or the
+// ref does not exist — GitHub's own message says which, so it is passed on.
+async function dispatchGithubWorkflow(cfg, input, options = {}) {
+  const request = options.request || githubRequest;
+  const project = String(input?.project || "").trim();
+  const workflow = String(input?.workflow || "").trim();
+  const ref = String(input?.ref || "").trim();
+  if (!project || !workflow || !ref) throw new Error("project, workflow and ref are required");
+  const body = { ref, return_run_details: true };
+  if (input?.inputs && Object.keys(input.inputs).length) body.inputs = input.inputs;
+  const response = await request(cfg.baseUrl, cfg.token,
+    `/repos/${project}/actions/workflows/${encodeURIComponent(workflow)}/dispatches`, "POST", body);
+  const details = response && typeof response === "object" ? response : {};
+  return {
+    project,
+    workflow,
+    ref,
+    runId: Number.isInteger(details.workflow_run_id) ? details.workflow_run_id : null,
+    webUrl: details.html_url || null,
+  };
+}
+
 module.exports = {
   DEFAULT_BASE_URL,
+  dispatchGithubWorkflow,
   buildGithubUrl,
   createGithubRepository,
+  setGithubActionsVariables,
   githubRequest,
   normalizeGithubRunStatus,
   syncGithub,

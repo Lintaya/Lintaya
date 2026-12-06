@@ -163,6 +163,54 @@ wrote. Pass `autoInit: true` only when you want GitHub to seed it.
 This route never writes connector status: a rejected repository name says
 nothing about the health of the connection.
 
+### Setting Actions variables
+
+`set-actions-variables` (`write`) creates or updates repository-level GitHub
+Actions variables — the `vars.*` a workflow reads — so a deploy can be wired up
+from Lintaya without signing in to github.com:
+
+```http
+POST /api/connectors/github/actions/set-actions-variables
+{ "project": "owner/site", "variables": { "SITE_BUCKET": "my-bucket", "AWS_REGION": "us-east-1" } }
+```
+
+It answers `{ project, created, updated }`. GitHub has no upsert, so each
+variable is created first and updated only when GitHub answers `409`.
+
+Names follow GitHub's rules (letters, digits, `_`, not starting with a digit,
+no `GITHUB_` prefix) and are checked by the schema, so a bad name is a `400`
+before anything is written rather than a half-applied batch.
+
+Variables are **not secrets**: GitHub shows their values to anyone who can read
+the repository settings, and the action's input is recorded in the activity
+log. Never pass credentials here. Writing Actions *secrets* is deliberately not
+offered. The token needs the `repo` scope (classic) or the *Variables:
+read and write* repository permission (fine-grained).
+
+### Running a workflow
+
+`run-workflow` (`write`) starts a workflow that declares `workflow_dispatch`:
+
+```http
+POST /api/connectors/github/actions/run-workflow
+{ "project": "owner/site", "workflow": "deploy.yml", "ref": "main" }
+```
+
+`workflow` is the file name inside `.github/workflows` (or the numeric id) and
+`ref` is required: running a deploy from a guessed branch is the mistake to
+avoid. Optional `inputs` are the workflow's own `workflow_dispatch` inputs, as
+strings; like any action input they land in the activity log, so never pass
+credentials.
+
+It answers `{ project, workflow, ref, runId, webUrl }`. The dispatch asks GitHub
+for the run it started (`return_run_details`), so `runId` can be followed with
+the pipelines endpoint; it is `null` on a GitHub that answers a bare `204`. A
+`422` from GitHub means the workflow has no `workflow_dispatch` trigger or the
+ref does not exist, and GitHub's message says which.
+
+This is deliberately an action, not `POST /projects/:id/pipelines`: GitHub has
+no single pipeline per repository, so the caller has to name the workflow.
+
 Repository clone, branch, tree, and file operations still use the shared
 provider adapter in `server.js`, but that adapter now imports this package's
 HTTP client. The Connector SDK boundary will be validated further as GitLab and

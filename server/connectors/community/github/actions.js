@@ -3,7 +3,7 @@
 // instead of, routes.js's legacy REST routes; handlers call the exact same
 // client.js functions `POST /:id/test` and `POST /:id/sync` already use, so
 // there is exactly one implementation of GitHub status/sync, not two).
-const { createGithubRepository, githubRequest, syncGithub } = require("./client");
+const { createGithubRepository, dispatchGithubWorkflow, githubRequest, setGithubActionsVariables, syncGithub } = require("./client");
 
 const EMPTY_INPUT_SCHEMA = { type: "object", additionalProperties: false };
 
@@ -182,11 +182,79 @@ const MERGE_PULL_REQUEST_OUTPUT_SCHEMA = {
   },
 };
 
+// GitHub's own rules for a variable name: letters, digits and underscores, not
+// starting with a digit, and the GITHUB_ prefix is reserved. Checking them here
+// turns GitHub's 422 into an immediate 400 that names the offending variable,
+// instead of a half-applied batch.
+const VARIABLE_NAME_PATTERN = "^(?![Gg][Ii][Tt][Hh][Uu][Bb]_)[A-Za-z_][A-Za-z0-9_]*$";
+
+const SET_ACTIONS_VARIABLES_INPUT_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["project", "variables"],
+  properties: {
+    project: { type: "string", minLength: 1, pattern: "^[^/\\s]+/[^/\\s]+$", description: "Repository as owner/name." },
+    variables: {
+      type: "object",
+      description: "Name → value. Values are visible to anyone who can read the repository settings: never pass credentials here.",
+      minProperties: 1,
+      maxProperties: 50,
+      propertyNames: { pattern: VARIABLE_NAME_PATTERN, maxLength: 255 },
+      additionalProperties: { type: "string", maxLength: 48000 },
+    },
+  },
+};
+
+const SET_ACTIONS_VARIABLES_OUTPUT_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["project", "created", "updated"],
+  properties: {
+    project: { type: "string" },
+    created: { type: "array", items: { type: "string" } },
+    updated: { type: "array", items: { type: "string" } },
+  },
+};
+
+const RUN_WORKFLOW_INPUT_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["project", "workflow", "ref"],
+  properties: {
+    project: { type: "string", minLength: 1, pattern: "^[^/\\s]+/[^/\\s]+$", description: "Repository as owner/name." },
+    // A file name inside .github/workflows, or the workflow's numeric id. No
+    // slashes: this is a name, not a path someone could steer elsewhere.
+    workflow: { type: "string", minLength: 1, pattern: "^(?:[A-Za-z0-9._-]+\\.ya?ml|[0-9]+)$", description: "Workflow file name (deploy.yml) or id." },
+    ref: { type: "string", minLength: 1, description: "Branch or tag to run the workflow on." },
+    inputs: {
+      type: "object",
+      description: "The workflow_dispatch inputs the workflow declares. Recorded in the activity log: never pass credentials.",
+      maxProperties: 25,
+      additionalProperties: { type: "string" },
+    },
+  },
+};
+
+const RUN_WORKFLOW_OUTPUT_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["project", "workflow", "ref", "runId", "webUrl"],
+  properties: {
+    project: { type: "string" },
+    workflow: { type: "string" },
+    ref: { type: "string" },
+    runId: { type: ["integer", "null"] },
+    webUrl: { type: ["string", "null"] },
+  },
+};
+
 function registerGithubActions({
   registry,
   request = githubRequest,
   sync = syncGithub,
   createRepository = createGithubRepository,
+  setActionsVariables = setGithubActionsVariables,
+  runWorkflow = dispatchGithubWorkflow,
   now = Date.now,
   isoNow = () => new Date().toISOString(),
 }) {
@@ -390,6 +458,42 @@ function registerGithubActions({
     handler: async ({ services, input }) => {
       const cfg = services.store.getConfig();
       return createRepository(cfg, input, { request });
+    },
+  });
+
+  // Variables de GitHub Actions (vars.* en un workflow). Crea las que faltan y
+  // actualiza las que ya existen. Es "write", no "destructive": sobrescribir
+  // una variable se deshace volviendo a escribir el valor anterior, y no
+  // borra nada. Los secretos quedan fuera a proposito — sus valores acabarian
+  // en el input de la accion y en el log de actividad.
+  registry.registerAction({
+    id: "set-actions-variables",
+    connectorTypeId: "github",
+    title: "Set repository Actions variables",
+    effect: "write",
+    inputSchema: SET_ACTIONS_VARIABLES_INPUT_SCHEMA,
+    outputSchema: SET_ACTIONS_VARIABLES_OUTPUT_SCHEMA,
+    handler: async ({ services, input }) => {
+      const cfg = services.store.getConfig();
+      return setActionsVariables(cfg, input, { request });
+    },
+  });
+
+  // Lanzar un workflow que declara workflow_dispatch. Es "write": arranca un
+  // run, no borra nada en GitHub y el run se puede cancelar. Lo que el
+  // workflow haga despues (un deploy, por ejemplo) es responsabilidad del
+  // workflow y de quien lo pidio; por eso workflow y ref van explicitos, sin
+  // adivinar la rama por defecto.
+  registry.registerAction({
+    id: "run-workflow",
+    connectorTypeId: "github",
+    title: "Run a GitHub Actions workflow",
+    effect: "write",
+    inputSchema: RUN_WORKFLOW_INPUT_SCHEMA,
+    outputSchema: RUN_WORKFLOW_OUTPUT_SCHEMA,
+    handler: async ({ services, input }) => {
+      const cfg = services.store.getConfig();
+      return runWorkflow(cfg, input, { request });
     },
   });
 }
