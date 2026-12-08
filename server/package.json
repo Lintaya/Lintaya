@@ -21,16 +21,16 @@
     "check": "npm run check:syntax && npm test"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.131.0",
+    "@anthropic-ai/sdk": "^1.18.0",
     "@bitwarden/cli": "^2026.9.1",
     "@modelcontextprotocol/sdk": "^1.32.0",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
     "ajv": "^8.20.0",
-    "better-sqlite3": "^12.11.1",
-    "express": "^5.2.1",
+    "better-sqlite3": "^13.2.0",
+    "express": "^5.3.0",
     "ssh2": "^1.17.0",
-    "ws": "^8.20.1"
+    "ws": "^8.23.1"
   },
   "engines": {
     "node": "^22.0.0 || ^24.0.0"
