@@ -78,10 +78,17 @@ Semantic Versioning, beginning with prereleases before the first stable release.
 - The Builder tools of the built-in assistant (list and create Boards, Blocks
   and Dashboards) are now available to external agents: `GET
   /api/assistant/tools` lists them and `POST /api/assistant/tools/:name` runs
-  them, and the MCP server exposes them as `lintaya_<tool>` plus
-  `lintaya_approval_status`. Read tools run at once; write tools only file a
+  them, and the MCP server exposes them under the same names (`list_boards`,
+  `create_board`...) plus `approval_status`. Read tools run at once; write tools only file a
   request in the Approval Center and nothing is created until a human approves
   it there.
+- An **Agent at work** panel shows, live and on every screen, the steps an
+  external agent takes over MCP: each tool call with a one-line summary, and
+  for a proposal the approval's state with a button to review it. The MCP
+  server reports the steps to `/api/agent-activity` (title and summary only,
+  never arguments or data), and its tools now carry readable titles and
+  read-only annotations, with each result led by the same summary. The server
+  also announces its name, icon and website to clients that show them.
 - A LinkedIn connector, entering as **beta 0.1.0**. A post is a Home block
   created from the Block Builder like a QR block, and its preview is the feed
   card itself: the same font stack, colours and "…see more" cut LinkedIn uses,

@@ -38,6 +38,7 @@
 //     "env": { "LINTAYA_TOKEN": "dev-token" }
 //   }
 
+const { randomUUID } = require("node:crypto");
 const { Server } = require("@modelcontextprotocol/sdk/server/index.js");
 const { StdioServerTransport } = require("@modelcontextprotocol/sdk/server/stdio.js");
 const {
@@ -83,11 +84,17 @@ async function apiRequest(method, urlPath, body) {
 }
 
 // ── Tool helpers ─────────────────────────────────────────────────────────────
+// The data behind each result, kept aside (not sent to the client) so the call
+// can be summarized in one line for the agent and for Lintaya's activity feed.
+const resultData = new WeakMap();
+
 function ok(text) {
   return { content: [{ type: "text", text }] };
 }
 function json(obj) {
-  return ok(JSON.stringify(obj, null, 2));
+  const result = ok(JSON.stringify(obj, null, 2));
+  resultData.set(result, obj);
+  return result;
 }
 function err(msg) {
   return { content: [{ type: "text", text: `ERROR: ${msg}` }], isError: true };
@@ -98,7 +105,9 @@ function err(msg) {
 async function runAction(connectionId, actionId, input = {}) {
   const result = await apiRequest("POST", `/api/connectors/${connectionId}/actions/${actionId}`, input);
   if (result.pending) {
-    return err(`${result.actionId} requires human approval. It is queued in Lintaya Approval Center as ${result.approval?.id || "a pending request"}.`);
+    const pending = err(`${result.actionId} requires human approval. It is queued in Lintaya Approval Center as ${result.approval?.id || "a pending request"}.`);
+    resultData.set(pending, { status: "approval-required", approvalId: result.approval?.id || null, action: result.approval?.actionTitle || result.actionId });
+    return pending;
   }
   return json(result.result);
 }
@@ -242,6 +251,49 @@ async function fetchActionsCatalog() {
   return actionsCache.actions;
 }
 
+// ── Titles and annotations ─────────────────────────────────────────────────────
+// MCP clients show `title` instead of the raw tool name, and the annotations
+// tell them which calls only read. "write" here means a Builder proposal or a
+// connector write; "destructive" is what Lintaya gates behind an approval.
+function annotationsFor(kind) {
+  if (kind === "read") return { readOnlyHint: true, openWorldHint: false };
+  if (kind === "destructive") return { readOnlyHint: false, destructiveHint: true, openWorldHint: true };
+  return { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
+}
+
+const CONNECTOR_LABELS = {
+  github: "GitHub", gitlab: "GitLab", bitbucket: "Bitbucket", cloudflare: "Cloudflare",
+  linkedin: "LinkedIn", outline: "Outline", plane: "Plane", portainer: "Portainer",
+};
+function connectorLabel(id) {
+  return CONNECTOR_LABELS[id] || String(id).replace(/(^|[-_])(\w)/g, (_, sep, c) => (sep ? " " : "") + c.toUpperCase());
+}
+
+const HAND_WRITTEN_META = {
+  vcenter_summary:       { title: "vCenter: summary", kind: "read" },
+  vcenter_list_vms:      { title: "vCenter: list VMs", kind: "read" },
+  vcenter_find_vm:       { title: "vCenter: find a VM", kind: "read" },
+  vcenter_list_hosts:    { title: "vCenter: list hosts", kind: "read" },
+  vcenter_sync:          { title: "vCenter: sync", kind: "write" },
+  bitwarden_status:      { title: "Bitwarden: status", kind: "read" },
+  bitwarden_list_items:  { title: "Bitwarden: list vault items", kind: "read" },
+  bitwarden_get_password:{ title: "Bitwarden: read a password", kind: "read" },
+  search:                { title: "Search Lintaya", kind: "read" },
+};
+
+const BUILDER_TITLES = {
+  list_boards: "List Boards",
+  list_dashboards: "List Dashboards",
+  list_connector_blocks: "List connector Blocks",
+  list_custom_blocks: "List custom Blocks",
+  create_board: "Propose a Board",
+  create_content_block: "Propose a content Block",
+  create_qr_block: "Propose a QR Block",
+  add_connector_block: "Propose a connector Block",
+  create_dashboard: "Propose a Dashboard",
+  create_dashboard_bundle: "Propose a full Dashboard",
+};
+
 // A ConnectorType can have more than one Connection (CORE-003, e.g. GitLab's
 // "gitlab2") — every generated tool accepts an optional connectionId on top
 // of the action's own input fields, defaulting to the type id itself (the
@@ -253,7 +305,9 @@ function buildGeneratedTool(action) {
     : "";
   return {
     name: `${action.connectorTypeId}_${action.id}`,
+    title: `${connectorLabel(action.connectorTypeId)}: ${action.title}`,
     description: `[${action.connectorTypeId}] ${action.title}${destructiveNote}`,
+    annotations: annotationsFor(action.effect === "read" ? "read" : action.effect === "write" ? "write" : "destructive"),
     inputSchema: {
       type: "object",
       properties: {
@@ -350,7 +404,7 @@ const TOOLS = [
   },
   // ── Search ───────────────────────────────────────────────────────────────
   {
-    name: "lintaya_search",
+    name: "search",
     description: "Search across Dashboards, Boards and Block content — titles, Block Builder text, and already-synced connector items (commits, deployments, tickets, etc.) — by a text query (case-insensitive substring). Each result names the Board (and Dashboard, if the Board belongs to one) it lives in, and carries a URL when the match is a connector item.",
     inputSchema: {
       type: "object",
@@ -467,8 +521,8 @@ async function handleTool(name, args) {
     return ok(data.password);
   }
 
-  // ── lintaya_search ─────────────────────────────────────────────────────────
-  if (name === "lintaya_search") {
+  // ── search ─────────────────────────────────────────────────────────
+  if (name === "search") {
     const query = args.query || "";
     const limit = Number(args.limit) > 0 ? Number(args.limit) : 20;
     const { modulePages, dashboards, blockCatalog } = await fetchSearchCatalog();
@@ -510,7 +564,7 @@ async function handleTool(name, args) {
 // assistant uses (server/core/assistant-tools.js). Read tools run at once;
 // write tools only file a proposal in the Approval Center, which a human must
 // approve in Lintaya before anything is created.
-const BUILDER_PREFIX = "lintaya_";
+const BUILDER_PREFIX = "";
 let builderCache = { at: 0, tools: [] };
 
 async function fetchBuilderTools() {
@@ -527,15 +581,23 @@ async function fetchBuilderTools() {
 
 function buildBuilderTool(tool) {
   const note = tool.kind === "write"
-    ? " Creates a pending approval request; nothing is created until a human approves it in Lintaya (Approvals). Check it with lintaya_approval_status."
+    ? " Creates a pending approval request; nothing is created until a human approves it in Lintaya (Approvals). Check it with approval_status."
     : "";
-  return { name: `${BUILDER_PREFIX}${tool.name}`, description: `[builder] ${tool.description}${note}`, inputSchema: tool.inputSchema };
+  return {
+    name: `${BUILDER_PREFIX}${tool.name}`,
+    title: `Lintaya: ${BUILDER_TITLES[tool.name] || tool.name.replace(/_/g, " ")}`,
+    description: `[builder] ${tool.description}${note}`,
+    annotations: annotationsFor(tool.kind === "read" ? "read" : "write"),
+    inputSchema: tool.inputSchema,
+  };
 }
 
 let builderRoutes = new Map();
 
 const APPROVAL_STATUS_TOOL = {
-  name: "lintaya_approval_status",
+  name: "approval_status",
+  title: "Lintaya: approval status",
+  annotations: annotationsFor("read"),
   description: "Get the status of an approval request (pending, approved, rejected, executing, succeeded, failed, expired) and its event history. Use it after a write tool to see whether a human approved it.",
   inputSchema: {
     type: "object",
@@ -570,8 +632,20 @@ async function handleApprovalStatus(args) {
 }
 
 // ── MCP Server setup ─────────────────────────────────────────────────────────
+// The app's own 192px icon, sent inline so clients that show server icons
+// can draw it without reaching the Lintaya server. A missing file only means
+// no icon.
+function serverIcons() {
+  try {
+    const png = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "icons", "icon-192.png"));
+    return [{ src: `data:image/png;base64,${png.toString("base64")}`, mimeType: "image/png", sizes: ["192x192"] }];
+  } catch {
+    return undefined;
+  }
+}
+
 const server = new Server(
-  { name: "lintaya", version: "1.0.0" },
+  { name: "lintaya", title: "Lintaya", version: "1.0.0", icons: serverIcons(), websiteUrl: "https://lintaya.com" },
   { capabilities: { tools: {} } }
 );
 
@@ -588,16 +662,85 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
   generatedRoutes = routes;
   const builder = (await fetchBuilderTools()).map(t => ({ def: buildBuilderTool(t), name: t.name }));
   builderRoutes = new Map(builder.map(b => [b.def.name, b.name]));
-  return { tools: [...TOOLS, ...builder.map(b => b.def), ...(builder.length ? [APPROVAL_STATUS_TOOL] : []), ...generated] };
+  const handWritten = TOOLS.map(tool => {
+    const meta = HAND_WRITTEN_META[tool.name];
+    return meta ? { ...tool, title: meta.title, annotations: annotationsFor(meta.kind) } : tool;
+  });
+  const tools = [...handWritten, ...builder.map(b => b.def), ...(builder.length ? [APPROVAL_STATUS_TOOL] : []), ...generated];
+  toolTitles = new Map(tools.map(tool => [tool.name, tool.title || tool.name]));
+  return { tools };
 });
+
+// ── Step summaries and the live activity feed ─────────────────────────────────
+// Every call gets a one-line summary. The agent sees it as the first line of
+// the result, and Lintaya shows it in its "agent at work" panel (see
+// server/routes/agent-activity.js), so the person can follow the work on both
+// sides. Only the tool's title and this summary leave this process — never the
+// tool's arguments or its data.
+let toolTitles = new Map();
+const SESSION_ID = randomUUID();
+
+function countOf(data) {
+  if (Array.isArray(data)) return data.length;
+  if (!data || typeof data !== "object") return null;
+  if (Number.isFinite(data.total)) return data.total;
+  for (const key of ["results", "items", "vms", "hosts", "steps"]) {
+    if (Array.isArray(data[key])) return data[key].length;
+  }
+  return null;
+}
+
+function summarize(name, result) {
+  const data = resultData.get(result);
+  if (data?.status === "approval-required") {
+    return { phase: "approval", approvalId: data.approvalId || null, summary: { key: "approval", text: "Waiting for a human to approve it in Lintaya's Approval Center.", vars: { action: data.action || "" } } };
+  }
+  if (result.isError) {
+    const message = String(result.content?.[0]?.text || "").replace(/^ERROR:\s*/, "");
+    return { phase: "error", summary: { key: "error", text: message.slice(0, 200), vars: { message: message.slice(0, 160) } } };
+  }
+  if (name === APPROVAL_STATUS_TOOL.name && data?.status) {
+    return { phase: "done", summary: { key: "approvalStatus", text: `The request is ${data.status}.`, vars: { status: data.status } } };
+  }
+  const count = countOf(data);
+  if (count !== null) {
+    return { phase: "done", summary: { key: "count", text: `${count} result${count === 1 ? "" : "s"}.`, vars: { count } } };
+  }
+  return { phase: "done", summary: { key: "done", text: "Done.", vars: {} } };
+}
+
+async function reportStep(step) {
+  try {
+    const client = server.getClientVersion?.()?.name || "";
+    await fetch(`${BASE_URL}/api/agent-activity`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Actor": "mcp", ...(TOKEN ? { Authorization: `Bearer ${TOKEN}` } : {}) },
+      body: JSON.stringify({ session: SESSION_ID, client, ...step }),
+      signal: AbortSignal.timeout(1500),
+    });
+  } catch {
+    // The feed is a view; a Lintaya without it, or a slow server, never fails the call.
+  }
+}
 
 server.setRequestHandler(CallToolRequestSchema, async (request) => {
   const { name, arguments: args } = request.params;
+  const id = randomUUID();
+  const title = toolTitles.get(name) || name;
+  await reportStep({ id, tool: name, title, phase: "running" });
+  let result;
   try {
-    return await handleTool(name, args || {});
+    result = await handleTool(name, args || {});
   } catch (e) {
-    return err(e.message);
+    result = err(e.message);
   }
+  const step = summarize(name, result);
+  await reportStep({ id, tool: name, title, ...step });
+  // Lead with the summary so the transcript reads "3 results." before the JSON.
+  if (step.phase === "done" && step.summary.key !== "done") {
+    return { ...result, content: [{ type: "text", text: step.summary.text }, ...(result.content || [])] };
+  }
+  return result;
 });
 
 async function main() {

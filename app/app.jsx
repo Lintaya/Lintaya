@@ -1404,6 +1404,9 @@ function App() {
       {!chatOpen && <AILauncher onClick={() => setChatOpen(true)} isMobile={isMobile} />}
       <AIChat open={chatOpen} onClose={() => setChatOpen(false)} isMobile={isMobile} onOpenSettings={() => setRoute("settings")} />
 
+      {/* Live steps of an external agent (MCP), beside its own transcript */}
+      {!chatOpen && window.AgentActivityPanel && <window.AgentActivityPanel isMobile={isMobile} onOpenApprovals={() => setRoute("approvals")} />}
+
       {/* Toasts */}
       <div role="status" aria-live="polite" aria-atomic="true" style={{ position: "fixed", bottom: 16, right: 16, display: "flex", flexDirection: "column", gap: 6, zIndex: 200 }}>
         {toasts.map(t => (

@@ -72,25 +72,45 @@ aprobar su propia solicitud.
 ## Crear Boards, Blocks y Dashboards
 
 Las mismas herramientas del Builder que usa el asistente de Lintaya también son
-herramientas MCP, generadas desde `GET /api/assistant/tools` y nombradas
-`lintaya_<herramienta>`:
+herramientas MCP, generadas desde `GET /api/assistant/tools` con los mismos
+nombres. Los clientes las muestran con el nombre del servidor, como en
+"lintaya: list boards":
 
 ```text
-lintaya_list_boards              Boards existentes (id, título, cantidad de blocks)
-lintaya_list_dashboards          Dashboards existentes y sus Boards
-lintaya_list_connector_blocks    blocks en vivo de los conectores configurados
-lintaya_list_custom_blocks       Blocks personalizados, para reutilizar sus ids
-lintaya_create_board             un Board con ids de Blocks existentes
-lintaya_create_content_block     un Block de Markdown o HTML
-lintaya_create_qr_block          un Block QR estático
-lintaya_add_connector_block      un Block con datos en vivo de un conector
-lintaya_create_dashboard         un Dashboard con ids de Boards existentes
-lintaya_create_dashboard_bundle  Blocks, Boards y Dashboard en una sola propuesta
-lintaya_approval_status          el estado de una solicitud que hizo el agente
+list_boards              Boards existentes (id, título, cantidad de blocks)
+list_dashboards          Dashboards existentes y sus Boards
+list_connector_blocks    blocks en vivo de los conectores configurados
+list_custom_blocks       Blocks personalizados, para reutilizar sus ids
+create_board             un Board con ids de Blocks existentes
+create_content_block     un Block de Markdown o HTML
+create_qr_block          un Block QR estático
+add_connector_block      un Block con datos en vivo de un conector
+create_dashboard         un Dashboard con ids de Boards existentes
+create_dashboard_bundle  Blocks, Boards y Dashboard en una sola propuesta
+approval_status          el estado de una solicitud que hizo el agente
 ```
 
 Las herramientas `list_` se ejecutan al momento. Las `create_` y `add_` nunca
 crean nada por sí solas: cada una llama a `POST /api/assistant/tools/:name`,
 que deja una solicitud en **Approval Center** y devuelve su `approvalId`.
 Lintaya crea el Board, Block o Dashboard solo cuando una persona la aprueba
-ahí. El agente puede seguir la solicitud con `lintaya_approval_status`.
+ahí. El agente puede seguir la solicitud con `approval_status`.
+
+## Seguir al agente desde Lintaya
+
+Cada herramienta tiene un `title` legible (como "Lintaya: Propose a Board") y
+anotaciones que le dicen al cliente cuáles solo leen. Cada resultado empieza con
+un resumen de una línea, como `3 results.`, antes del JSON.
+
+Los mismos pasos aparecen en Lintaya mientras el agente trabaja. El servidor MCP
+reporta cada llamada a `POST /api/agent-activity` (en curso, y luego lista,
+fallida o esperando aprobación), y el panel **Agente trabajando**, abajo a la
+derecha en todas las pantallas, los muestra en vivo. Un paso que dejó una
+propuesta muestra el estado de la aprobación y un botón **Revisar**, así que
+puedes tener la conversación del agente de un lado y aprobar desde Lintaya del
+otro. El panel se oculta solo diez minutos después del último paso del agente.
+
+Solo se reportan el título de la herramienta y ese resumen, nunca sus
+argumentos ni los datos que devolvió. El registro vive en la memoria del
+servidor (los últimos 200 pasos); la auditoría sigue en **Logs** y en el
+**Approval Center**.

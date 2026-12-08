@@ -68,24 +68,43 @@ request in **Approval Center**; agents cannot approve their own requests.
 ## Building Boards, Blocks and Dashboards
 
 The same Builder tools Lintaya's built-in assistant uses are also MCP tools,
-generated from `GET /api/assistant/tools` and named `lintaya_<tool>`:
+generated from `GET /api/assistant/tools` with the same names. Clients show
+them under the server's name, as in "lintaya: list boards":
 
 ```text
-lintaya_list_boards              existing Boards (id, title, block count)
-lintaya_list_dashboards          existing Dashboards and the Boards they hold
-lintaya_list_connector_blocks    live blocks of the connectors you configured
-lintaya_list_custom_blocks       existing custom Blocks, to reuse their ids
-lintaya_create_board             a Board with existing Block ids
-lintaya_create_content_block     a Markdown or HTML Block
-lintaya_create_qr_block          a static QR Block
-lintaya_add_connector_block      a Block with live data from one connector
-lintaya_create_dashboard         a Dashboard from existing Board ids
-lintaya_create_dashboard_bundle  Blocks, Boards and Dashboard in one proposal
-lintaya_approval_status          the status of a request the agent filed
+list_boards              existing Boards (id, title, block count)
+list_dashboards          existing Dashboards and the Boards they hold
+list_connector_blocks    live blocks of the connectors you configured
+list_custom_blocks       existing custom Blocks, to reuse their ids
+create_board             a Board with existing Block ids
+create_content_block     a Markdown or HTML Block
+create_qr_block          a static QR Block
+add_connector_block      a Block with live data from one connector
+create_dashboard         a Dashboard from existing Board ids
+create_dashboard_bundle  Blocks, Boards and Dashboard in one proposal
+approval_status          the status of a request the agent filed
 ```
 
 The `list_` tools run at once. The `create_` and `add_` tools never create
 anything themselves: each one calls `POST /api/assistant/tools/:name`, which
 files a request in **Approval Center** and returns its `approvalId`. Lintaya
 creates the Board, Block or Dashboard only when a human approves it there.
-The agent can follow the request with `lintaya_approval_status`.
+The agent can follow the request with `approval_status`.
+
+## Following the agent from Lintaya
+
+Every tool has a readable `title` (such as "Lintaya: Propose a Board") and
+annotations that tell the client which tools only read. Each result starts with
+a one-line summary, such as `3 results.`, before its JSON.
+
+The same steps show up in Lintaya while the agent works. The MCP server reports
+each call to `POST /api/agent-activity` (running, then done, failed or waiting
+for approval), and the **Agent at work** panel, in the bottom right corner of
+every screen, lists them live. A step that filed a proposal shows the
+approval's state and a **Review** button, so you can keep the agent's
+transcript on one side and approve from Lintaya on the other. The panel hides
+itself ten minutes after the agent's last step.
+
+Only the tool's title and that summary are reported, never the tool's
+arguments or the data it returned. The feed lives in the server's memory (the
+last 200 steps); the audit trail stays in **Logs** and the **Approval Center**.

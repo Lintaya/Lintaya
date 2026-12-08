@@ -76,6 +76,7 @@ const { registerAISettingsRoutes } = require("./routes/ai-settings");
 const assistantTools = require("./core/assistant-tools");
 const { runWriteTool } = assistantTools;
 const { registerAssistantToolRoutes } = require("./routes/assistant-tools");
+const { registerAgentActivityRoutes } = require("./routes/agent-activity");
 // AGENT-001 (ADR-011): action registry + REST — see server/core/actions/.
 const { registerActionsRoutes } = require("./routes/actions");
 const { registerApprovalRoutes } = require("./routes/approvals");
@@ -1343,6 +1344,8 @@ registerActionsRoutes({
 registerApprovalRoutes({ app, requireAuth, approvalStore, executeAction, runWriteTool, kvGet, kvSet, sendAppError });
 // Builder tools for external agents (MCP, CLI): reads run, writes wait in the Approval Center.
 registerAssistantToolRoutes({ app, requireAuth, approvalStore, assistantTools, kvGet, kvGetByPrefix, sendAppError });
+// Live feed of what an external agent is doing, shown beside its transcript.
+registerAgentActivityRoutes({ app, requireAuth, approvalStore, sendAppError });
 
 // ── AI assistant (multi-provider) ────────────────────────────────────────────
 // Provider settings (/api/settings/ai), /api/chat streaming and the legacy
