@@ -211,6 +211,23 @@ ref does not exist, and GitHub's message says which.
 This is deliberately an action, not `POST /projects/:id/pipelines`: GitHub has
 no single pipeline per repository, so the caller has to name the workflow.
 
+### Enabling Dependabot
+
+`enable-dependabot` (`write`) turns on Dependabot alerts and, unless
+`securityUpdates` is `false`, Dependabot security updates (PRs that bump
+vulnerable dependencies):
+
+```http
+POST /api/connectors/github/actions/enable-dependabot
+{ "project": "owner/site" }
+```
+
+It answers `{ project, alerts, securityUpdates }`. Alerts are enabled first
+because GitHub refuses security updates on a repository without them. Both calls
+are idempotent. Once alerts are on, the repository's Advisories panel shows them
+instead of "unavailable". The token needs the `repo` scope (classic) or the
+*Administration: read and write* repository permission (fine-grained).
+
 Repository clone, branch, tree, and file operations still use the shared
 provider adapter in `server.js`, but that adapter now imports this package's
 HTTP client. The Connector SDK boundary will be validated further as GitLab and

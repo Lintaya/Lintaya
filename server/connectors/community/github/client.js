@@ -373,9 +373,29 @@ async function dispatchGithubWorkflow(cfg, input, options = {}) {
   };
 }
 
+// Turns on Dependabot for a repository: alerts (PUT vulnerability-alerts, which
+// also turns on the dependency graph it needs) and, unless the caller opts out,
+// security updates (PUT automated-security-fixes — Dependabot opens PRs that
+// bump vulnerable dependencies). Both answer 204 and are idempotent, so running
+// it on a repository that already has them changes nothing.
+//
+// Alerts go first because security updates need them: GitHub answers 422 to
+// automated-security-fixes on a repository whose alerts are off.
+async function enableGithubDependabot(cfg, input, options = {}) {
+  const request = options.request || githubRequest;
+  const project = String(input?.project || "").trim();
+  if (!project) throw new Error("project is required");
+  const base = `/repos/${project}`;
+  await request(cfg.baseUrl, cfg.token, `${base}/vulnerability-alerts`, "PUT");
+  const securityUpdates = input?.securityUpdates !== false;
+  if (securityUpdates) await request(cfg.baseUrl, cfg.token, `${base}/automated-security-fixes`, "PUT");
+  return { project, alerts: true, securityUpdates };
+}
+
 module.exports = {
   DEFAULT_BASE_URL,
   dispatchGithubWorkflow,
+  enableGithubDependabot,
   buildGithubUrl,
   createGithubRepository,
   setGithubActionsVariables,

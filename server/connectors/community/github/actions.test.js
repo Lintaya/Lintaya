@@ -92,11 +92,11 @@ test("github.status rejects unexpected input per its inputSchema", async () => {
   );
 });
 
-test("registerGithubActions registers exactly its nine actions, all under connectorTypeId github", () => {
+test("registerGithubActions registers exactly its ten actions, all under connectorTypeId github", () => {
   const registry = createActionRegistry();
   registerGithubActions({ registry, request: async () => ({}), sync: async () => ({ projects: [], deployments: [], commits: [] }) });
   const actions = registry.listActionsForType("github");
-  assert.deepEqual(actions.map((a) => a.id).sort(), ["approve-pull-request", "create-pull-request", "create-repository", "merge-pull-request", "run-workflow", "set-actions-variables", "status", "sync", "update-pull-request"]);
+  assert.deepEqual(actions.map((a) => a.id).sort(), ["approve-pull-request", "create-pull-request", "create-repository", "enable-dependabot", "merge-pull-request", "run-workflow", "set-actions-variables", "status", "sync", "update-pull-request"]);
   assert.equal(registry.getAction("github", "status").effect, "read");
   assert.equal(registry.getAction("github", "sync").effect, "write");
   assert.equal(registry.getAction("github", "create-repository").effect, "write");
@@ -382,6 +382,33 @@ test("github.set-actions-variables rejects names GitHub would refuse, and empty 
     assert.equal(requested, false);
   }
 });
+test("github.enable-dependabot turns on alerts before security updates", async () => {
+  const calls = [];
+  const { executeAction } = setup({
+    seed: { "connector-config-github": { baseUrl: "https://api.github.com", token: "t" } },
+    request: async (baseUrl, token, path, method) => { calls.push(`${method} ${path}`); return null; },
+  });
+
+  const result = await executeAction({ connectionId: "github", actionId: "enable-dependabot", input: { project: "octo/site" } });
+
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.result, { project: "octo/site", alerts: true, securityUpdates: true });
+  assert.deepEqual(calls, ["PUT /repos/octo/site/vulnerability-alerts", "PUT /repos/octo/site/automated-security-fixes"]);
+});
+
+test("github.enable-dependabot can turn on alerts only", async () => {
+  const calls = [];
+  const { executeAction } = setup({
+    seed: { "connector-config-github": { baseUrl: "https://api.github.com", token: "t" } },
+    request: async (baseUrl, token, path, method) => { calls.push(`${method} ${path}`); return null; },
+  });
+
+  const result = await executeAction({ connectionId: "github", actionId: "enable-dependabot", input: { project: "octo/site", securityUpdates: false } });
+
+  assert.deepEqual(result.result, { project: "octo/site", alerts: true, securityUpdates: false });
+  assert.deepEqual(calls, ["PUT /repos/octo/site/vulnerability-alerts"]);
+});
+
 test("github.run-workflow dispatches on the given ref and returns the run GitHub started", async () => {
   let calledWith = null;
   const { executeAction } = setup({
