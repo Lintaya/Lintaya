@@ -3,7 +3,7 @@
 // instead of, routes.js's legacy REST routes; handlers call the exact same
 // client.js functions `POST /:id/test` and `POST /:id/sync` already use, so
 // there is exactly one implementation of GitHub status/sync, not two).
-const { createGithubRepository, dispatchGithubWorkflow, githubRequest, setGithubActionsVariables, syncGithub } = require("./client");
+const { createGithubRepository, dispatchGithubWorkflow, enableGithubDependabot, githubRequest, setGithubActionsVariables, syncGithub } = require("./client");
 
 const EMPTY_INPUT_SCHEMA = { type: "object", additionalProperties: false };
 
@@ -248,6 +248,27 @@ const RUN_WORKFLOW_OUTPUT_SCHEMA = {
   },
 };
 
+const ENABLE_DEPENDABOT_INPUT_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["project"],
+  properties: {
+    project: { type: "string", minLength: 1, pattern: "^[^/\\s]+/[^/\\s]+$", description: "Repository as owner/name." },
+    securityUpdates: { type: "boolean", description: "Also let Dependabot open PRs for vulnerable dependencies (default true)." },
+  },
+};
+
+const ENABLE_DEPENDABOT_OUTPUT_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["project", "alerts", "securityUpdates"],
+  properties: {
+    project: { type: "string" },
+    alerts: { type: "boolean" },
+    securityUpdates: { type: "boolean" },
+  },
+};
+
 function registerGithubActions({
   registry,
   request = githubRequest,
@@ -255,6 +276,7 @@ function registerGithubActions({
   createRepository = createGithubRepository,
   setActionsVariables = setGithubActionsVariables,
   runWorkflow = dispatchGithubWorkflow,
+  enableDependabot = enableGithubDependabot,
   now = Date.now,
   isoNow = () => new Date().toISOString(),
 }) {
@@ -494,6 +516,21 @@ function registerGithubActions({
     handler: async ({ services, input }) => {
       const cfg = services.store.getConfig();
       return runWorkflow(cfg, input, { request });
+    },
+  });
+
+  // Activar Dependabot (alertas y, por defecto, PRs de seguridad). Es "write":
+  // no borra nada y se apaga desde los ajustes del repositorio. Es idempotente.
+  registry.registerAction({
+    id: "enable-dependabot",
+    connectorTypeId: "github",
+    title: "Enable Dependabot alerts and security updates",
+    effect: "write",
+    inputSchema: ENABLE_DEPENDABOT_INPUT_SCHEMA,
+    outputSchema: ENABLE_DEPENDABOT_OUTPUT_SCHEMA,
+    handler: async ({ services, input }) => {
+      const cfg = services.store.getConfig();
+      return enableDependabot(cfg, input, { request });
     },
   });
 }

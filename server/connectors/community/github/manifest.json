@@ -15,6 +15,7 @@
     "workflows.read",
     "workflows.variables.write",
     "workflows.run",
+    "dependabot.write",
     "commits.read"
   ],
   "implementation": {

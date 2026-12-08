@@ -17,7 +17,7 @@ supported until 2028-03-10).
 ## Capabilities
 
 `repositories.read`, `repositories.clone`, `pull-requests.read`,
-`deployments.read`, `workflows.read`, `workflows.variables.write`, `workflows.run`, `commits.read`
+`deployments.read`, `workflows.read`, `workflows.variables.write`, `workflows.run`, `dependabot.write`, `commits.read`
 
 ## Actions
 
