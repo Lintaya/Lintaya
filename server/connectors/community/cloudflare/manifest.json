@@ -1,0 +1,16 @@
+{
+  "manifestVersion": 1,
+  "id": "cloudflare",
+  "displayName": "Cloudflare",
+  "version": "0.1.0",
+  "tier": "community",
+  "lifecycle": "beta",
+  "license": "Apache-2.0",
+  "capabilities": ["web-analytics.read"],
+  "implementation": { "mode": "package", "source": "server/connectors/community/cloudflare/index.js" },
+  "instantiable": true,
+  "blocks": [
+    { "id": "visits-by-site", "title": "Cloudflare — visitas por sitio", "icon": "📈", "type": "list" },
+    { "id": "top-pages", "title": "Cloudflare — páginas más vistas", "icon": "📄", "type": "list" }
+  ]
+}

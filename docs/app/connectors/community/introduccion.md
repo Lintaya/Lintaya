@@ -3,13 +3,14 @@
 English | [Español](introduccion.es.md)
 
 Community is a general-purpose community integration — the tier most
-connector types belong to today. All seven ship with Lintaya and are `beta`
+connector types belong to today. All of them ship with Lintaya and are `beta`
 lifecycle.
 
 | Connector | ID | Instantiable | Capabilities |
 |---|---|---|---|
 | [Bitbucket](bitbucket.md) | `bitbucket` | Yes | repositories.read, repositories.clone, pull-requests.read, commits.read |
 | [Bitwarden CLI](bitwarden.md) | `bw` | No | vault.status, server.health, items.count |
+| [Cloudflare](cloudflare.md) | `cloudflare` | Yes | web-analytics.read |
 | [GitHub](github.md) | `github` | Yes | repositories.read, repositories.clone, pull-requests.read, deployments.read, workflows.read, commits.read |
 | [GitLab](gitlab.md) | `gitlab` | Yes | repositories.read, repositories.clone, pull-requests.read, deployments.read, workflows.read, commits.read |
 | [Outline](outline.md) | `outline` | Yes | collections.read, documents.read, documents.write, documents.delete |

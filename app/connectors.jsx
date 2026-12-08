@@ -130,6 +130,7 @@ const CONNECTOR_TIER_BY_ID = Object.freeze({
   github: "community",
   gitlab: "community",
   bitbucket: "community",
+  cloudflare: "community",
   linkedin: "community",
   plane: "community",
   outline: "community",
@@ -310,6 +311,15 @@ const SIMPLE_ONPULSE = {
       fields: { collections: r.collections, documents: r.documents },
       detail: `${r.collectionCount} colecciones, ${r.documentCount} documentos`,
       itemsSynced: r.total,
+    }),
+  },
+  cloudflare: {
+    displayName: "Cloudflare",
+    test: r => ({ fields: {}, detail: connectorResponseText(r, `${r.sites} sitios con visitas en 24 h`) }),
+    sync: r => ({
+      fields: { siteCount: r.sites, visits: r.visits },
+      detail: `${r.sites} sitios, ${r.visits} visitas, ${r.pageViews} páginas vistas en ${r.days} días`,
+      itemsSynced: r.sites,
     }),
   },
   portainer: {
@@ -3422,7 +3432,7 @@ const secondaryBtn = { height: 30, padding: "0 12px", background: "white", color
 // optional: a new connector gets the generic accent and monogram until it adds
 // a branded logo, without requiring an edit to this view.
 const CONNECTOR_PICKER_COLORS = Object.freeze({
-  anthropic: ANTHROPIC_ACCENT, bitbucket: "#0052CC", bw: "#175ddc",
+  anthropic: ANTHROPIC_ACCENT, bitbucket: "#0052CC", bw: "#175ddc", cloudflare: "#f38020",
   github: "#24292f", gitlab: "#380D75", linkedin: "#0a66c2", outline: "#27272a", outlook: "#0078d4",
   plane: "#f97316", portainer: "#C080FF", qportal: "#0ea5e9", ucsm: "#049fd9", vcenter: "#ffffff",
 });

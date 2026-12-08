@@ -1705,6 +1705,12 @@
   STRINGS.en["connectors.portainer.permissionDenied"] = "Portainer accepted the credentials, but the account lacks permission for the requested endpoint.";
   STRINGS.es["connectors.portainer.endpointsAccessible"] = "{count} endpoint(s) accesible(s)";
   STRINGS.en["connectors.portainer.endpointsAccessible"] = "{count} accessible endpoint(s)";
+  STRINGS.es["connectors.cloudflare.tokenRejected"] = "Cloudflare rechazó el token de API: no es válido, caducó o fue revocado.";
+  STRINGS.en["connectors.cloudflare.tokenRejected"] = "Cloudflare rejected the API token: it is invalid, expired or revoked.";
+  STRINGS.es["connectors.cloudflare.permissionDenied"] = "El token no puede leer Web Analytics de esta cuenta: necesita el permiso “Account Analytics: Read” sobre ella.";
+  STRINGS.en["connectors.cloudflare.permissionDenied"] = "The token cannot read Web Analytics for this account: it needs “Account Analytics: Read” on it.";
+  STRINGS.es["connectors.cloudflare.analyticsReadable"] = "Web Analytics accesible · {sites} sitio(s) con visitas en 24 h";
+  STRINGS.en["connectors.cloudflare.analyticsReadable"] = "Web Analytics readable · {sites} site(s) with visits in 24 h";
   STRINGS.es["settings.pane.builder"] = "Builder";
   STRINGS.en["settings.pane.builder"] = "Builder";
   STRINGS.es["settings.builder.title"] = "Builder";

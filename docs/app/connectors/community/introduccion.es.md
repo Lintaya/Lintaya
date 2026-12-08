@@ -3,13 +3,14 @@
 [English](introduccion.md) | Español
 
 Community es una integración comunitaria de propósito general — el nivel al
-que pertenecen la mayoría de los tipos de conector hoy. Los ocho tienen ciclo
+que pertenecen la mayoría de los tipos de conector hoy. Todos tienen ciclo
 de vida `beta`.
 
 | Conector | ID | Instantiable | Capacidades |
 |---|---|---|---|
 | [Bitbucket](bitbucket.es.md) | `bitbucket` | Sí | repositories.read, repositories.clone, pull-requests.read, commits.read |
 | [Bitwarden CLI](bitwarden.es.md) | `bw` | No | vault.status, server.health, items.count |
+| [Cloudflare](cloudflare.es.md) | `cloudflare` | Sí | web-analytics.read |
 | [GitHub](github.es.md) | `github` | Sí | repositories.read, repositories.clone, pull-requests.read, deployments.read, workflows.read, commits.read |
 | [GitLab](gitlab.es.md) | `gitlab` | Sí | repositories.read, repositories.clone, pull-requests.read, deployments.read, workflows.read, commits.read |
 | [Outline](outline.es.md) | `outline` | Sí | collections.read, documents.read, documents.write, documents.delete |

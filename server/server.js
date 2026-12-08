@@ -628,6 +628,14 @@ const SIMPLE_CONNECTOR_SHAPE = {
       syncedAt: data?.syncedAt || null,
     }),
   },
+  cloudflare: {
+    configFields: cfg => ({ accountId: cfg?.accountId || null }),
+    dataFields: data => ({
+      siteCount: data?.webAnalytics?.hosts?.length ?? null,
+      visits: data?.webAnalytics?.totals?.visits ?? null,
+      syncedAt: data?.syncedAt || null,
+    }),
+  },
   plane: {
     configFields: cfg => ({ baseUrl: cfg?.baseUrl || null, workspace: cfg?.workspace || null }),
     dataFields: data => ({ projects: data?.projects || [] }),
