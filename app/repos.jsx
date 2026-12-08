@@ -3829,7 +3829,7 @@ function ReposView({ provider = "gitlab", connectorType, connectorName }) {
       return localClone;
     } catch (e) {
       toast(window.I18N.t("ui.repos.prepareFailed", "Could not prepare the environment:") + " " + e.message, "error");
-      if (isNode) setBrowserTarget(t => (t?.logs?.repoId === repo.id && !t.url ? { ...t, phase: "error" } : t));
+      if (isNode) setBrowserTarget(t => (t?.logs?.repoId === repo.id && !t.url ? { ...t, phase: "error", error: runtimeFailureMessage(e) } : t));
       return null;
     } finally {
       setPreparingEnvId(null);
@@ -3915,7 +3915,7 @@ function ReposView({ provider = "gitlab", connectorType, connectorName }) {
       setBrowserTarget({ url: runtime?.url, label: repo.name, app, logs });
     } catch (e) {
       toast(window.I18N.t("ui.repos.startFailed", "Could not open {0}: ", { 0: repo.name }) + e.message, "error");
-      setBrowserTarget(t => (t?.logs?.repoId === repo.id && !t.url ? { ...t, phase: "error" } : t));
+      setBrowserTarget(t => (t?.logs?.repoId === repo.id && !t.url ? { ...t, phase: "error", error: runtimeFailureMessage(e) } : t));
     } finally {
       setPlayingRepoId(null);
       loadRepoRuntimes();
@@ -4120,6 +4120,7 @@ function ReposView({ provider = "gitlab", connectorType, connectorName }) {
           appColor={browserTarget.app?.color}
           logs={browserTarget.logs}
           phase={browserTarget.phase}
+          error={browserTarget.error}
           onClose={() => setBrowserTarget(null)}
         />
       )}
@@ -4146,9 +4147,9 @@ function ReposView({ provider = "gitlab", connectorType, connectorName }) {
 // Full-screen viewer for an app a repo runs locally (network-tools, VS Code Web, a Play'd dev
 // server). Open/Play used to hand the URL to window.AppBrowser, which nothing defines, so the click
 // started the app and then showed nothing. A shell-provided AppBrowser still wins when present.
-function RepoAppBrowser({ url, title, appColor, onClose, logs, phase }) {
+function RepoAppBrowser({ url, title, appColor, onClose, logs, phase, error }) {
   const Viewer = window.AppBrowser || RepoIframeViewer;
-  return <Viewer url={url} title={title} appColor={appColor} onClose={onClose} logs={logs} phase={phase} />;
+  return <Viewer url={url} title={title} appColor={appColor} onClose={onClose} logs={logs} phase={phase} error={error} />;
 }
 
 // Log en vivo del runtime de un repo (instalación de dependencias + salida del
@@ -4183,6 +4184,18 @@ function rememberRuntimePath(key, pathPart) {
   } catch (_) { /* sin storage: solo se pierde el recuerdo de la ruta */ }
 }
 
+// Por que fallo un Play/instalacion, en palabras. Un fetch que ni llego al
+// servidor (Lintaya reiniciandose, apagado) llega como TypeError "Failed to
+// fetch", o como el 503 "offline" que inventa el service worker: los dos
+// significan lo mismo y ninguno lo decia.
+function runtimeFailureMessage(error) {
+  const message = String(error?.message || error || "");
+  if (error instanceof TypeError || /failed to fetch|networkerror|^offline$/i.test(message)) {
+    return "No se pudo conectar con el servidor de Lintaya. ¿Se esta reiniciando? Vuelve a darle Play en unos segundos.";
+  }
+  return message || "Error desconocido.";
+}
+
 const RUNTIME_PHASE_LABELS = {
   installing: "Instalando dependencias…",
   installed: "Dependencias instaladas. Dale Play para arrancarlo.",
@@ -4190,7 +4203,7 @@ const RUNTIME_PHASE_LABELS = {
   error: "Falló — revisa el log de abajo.",
 };
 
-function RepoIframeViewer({ url, title, appColor, onClose, logs, phase }) {
+function RepoIframeViewer({ url, title, appColor, onClose, logs, phase, error }) {
   const lines = useRepoRuntimeLogs(logs);
   // Con la app arriba el log queda plegado; mientras no hay URL (instalando,
   // arrancando o con error) el log es lo único que hay que ver.
@@ -4268,11 +4281,18 @@ function RepoIframeViewer({ url, title, appColor, onClose, logs, phase }) {
               {RUNTIME_PHASE_LABELS[phase]}
             </div>
           )}
+          {phase === "error" && error && (
+            // El motivo del fallo, encima del log: si la peticion ni llego al
+            // servidor, el log esta vacio y "revisa el log" no decia nada.
+            <div role="alert" style={{ padding: "8px 12px", color: "#fca5a5", fontSize: 12, fontFamily: "var(--font-mono)", borderBottom: "1px solid #1e293b" }}>
+              ✕ {error}
+            </div>
+          )}
           <pre ref={logRef} role="log" aria-live="polite" style={{
             flex: 1, minHeight: 0, margin: 0, padding: "8px 12px", overflow: "auto",
             color: "#e2e8f0", fontSize: 11.5, lineHeight: 1.5, fontFamily: "var(--font-mono)", whiteSpace: "pre-wrap", wordBreak: "break-word",
           }}>
-            {lines.length ? lines.join("\n") : "Esperando salida…"}
+            {lines.length ? lines.join("\n") : (phase === "error" ? "Sin salida del proceso." : "Esperando salida…")}
           </pre>
         </div>
       )}
