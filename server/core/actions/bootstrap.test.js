@@ -29,13 +29,13 @@ test("registers every connector type this repository ships", () => {
   const types = new Set(registry.listActions().map((a) => a.connectorTypeId));
   assert.deepEqual(
     [...types].sort(),
-    ["bitbucket", "bw", "github", "gitlab", "linkedin", "outline", "plane", "portainer"].sort(),
+    ["bitbucket", "bw", "cloudflare", "github", "gitlab", "linkedin", "outline", "plane", "portainer"].sort(),
   );
 });
 
 test("every type registers at least status/sync (or their equivalent read+write pair)", () => {
   const registry = setup();
-  for (const typeId of ["gitlab", "github", "bitbucket", "plane", "outline", "portainer", "bw", "linkedin"]) {
+  for (const typeId of ["gitlab", "github", "bitbucket", "plane", "outline", "portainer", "bw", "linkedin", "cloudflare"]) {
     const actions = registry.listActionsForType(typeId);
     assert.ok(actions.length >= 2, `${typeId} should register at least 2 actions, got ${actions.length}`);
   }

@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lintaya.dev/schemas/connectors/cloudflare-config-v1.json",
+  "title": "Cloudflare connector configuration",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["accountId", "apiToken"],
+  "description": "Create an API token in Cloudflare (My Profile → API Tokens) with the \"Account Analytics: Read\" permission on this account. Nothing else is needed.",
+  "properties": {
+    "accountId": {
+      "title": "Account ID",
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{32}$",
+      "description": "Account ID (32 characters). It is in the dashboard URL and on the account's overview page."
+    },
+    "apiToken": {
+      "title": "API token",
+      "type": "string",
+      "minLength": 1,
+      "writeOnly": true,
+      "x-lintaya-secret": true,
+      "description": "API token with Account Analytics: Read. Leave empty when editing to keep the saved one."
+    }
+  }
+}
