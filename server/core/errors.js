@@ -101,6 +101,9 @@ function requestContext() {
 
 function toAppError(err) {
   if (err instanceof AppError) return err;
+  // express.json() rejects a malformed body before any route runs. That is the
+  // client's mistake, not the server's: answer 400 instead of a bare 500.
+  if (err?.type === "entity.parse.failed") return AppError.badRequest("invalid-json");
   return new AppError(err?.message || "Internal error", {
     code: "INTERNAL_ERROR",
     status: 500,

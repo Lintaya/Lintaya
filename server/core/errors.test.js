@@ -37,6 +37,17 @@ test("toAppError wraps a plain Error as a hidden-message internal error", () => 
   assert.equal(wrapped.expose, false);
 });
 
+test("toAppError turns a malformed JSON body into a 400, not a 500", () => {
+  // The shape express.json() hands to next(err) for a body like {"path":"C:\Users"}.
+  const parseError = Object.assign(new SyntaxError("Bad escaped character in JSON at position 12"), {
+    type: "entity.parse.failed", status: 400, expose: true,
+  });
+  const wrapped = toAppError(parseError);
+  assert.equal(wrapped.status, 400);
+  assert.equal(wrapped.code, "BAD_REQUEST");
+  assert.equal(wrapped.message, "invalid-json");
+});
+
 test("toAppError passes an AppError through unchanged", () => {
   const original = AppError.badRequest("nope");
   assert.equal(toAppError(original), original);
