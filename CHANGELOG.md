@@ -75,6 +75,13 @@ Semantic Versioning, beginning with prereleases before the first stable release.
 
 ### Added
 
+- The Builder tools of the built-in assistant (list and create Boards, Blocks
+  and Dashboards) are now available to external agents: `GET
+  /api/assistant/tools` lists them and `POST /api/assistant/tools/:name` runs
+  them, and the MCP server exposes them as `lintaya_<tool>` plus
+  `lintaya_approval_status`. Read tools run at once; write tools only file a
+  request in the Approval Center and nothing is created until a human approves
+  it there.
 - A LinkedIn connector, entering as **beta 0.1.0**. A post is a Home block
   created from the Block Builder like a QR block, and its preview is the feed
   card itself: the same font stack, colours and "…see more" cut LinkedIn uses,

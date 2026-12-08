@@ -491,6 +491,10 @@ async function handleTool(name, args) {
     return json({ total: results.length, results });
   }
 
+  // ── Builder tools + approval status ───────────────────────────────────────
+  if (builderRoutes.has(name)) return handleBuilderTool(builderRoutes.get(name), args);
+  if (name === APPROVAL_STATUS_TOOL.name) return handleApprovalStatus(args);
+
   // ── generated (every other connector type) ────────────────────────────────
   if (generatedRoutes.has(name)) {
     const { connectorTypeId, actionId } = generatedRoutes.get(name);
@@ -499,6 +503,70 @@ async function handleTool(name, args) {
   }
 
   return err(`Unknown tool: ${name}`);
+}
+
+// ── Builder tools (Boards, Blocks, Dashboards) ─────────────────────────────────
+// Generated from GET /api/assistant/tools — the same tools the built-in
+// assistant uses (server/core/assistant-tools.js). Read tools run at once;
+// write tools only file a proposal in the Approval Center, which a human must
+// approve in Lintaya before anything is created.
+const BUILDER_PREFIX = "lintaya_";
+let builderCache = { at: 0, tools: [] };
+
+async function fetchBuilderTools() {
+  if (Date.now() - builderCache.at < 60_000) return builderCache.tools;
+  try {
+    const tools = await apiRequest("GET", "/api/assistant/tools");
+    builderCache = { at: Date.now(), tools: Array.isArray(tools) ? tools : [] };
+  } catch {
+    // An older Lintaya without the endpoint, or the server is down: list no
+    // Builder tools rather than failing the whole tools/list.
+  }
+  return builderCache.tools;
+}
+
+function buildBuilderTool(tool) {
+  const note = tool.kind === "write"
+    ? " Creates a pending approval request; nothing is created until a human approves it in Lintaya (Approvals). Check it with lintaya_approval_status."
+    : "";
+  return { name: `${BUILDER_PREFIX}${tool.name}`, description: `[builder] ${tool.description}${note}`, inputSchema: tool.inputSchema };
+}
+
+let builderRoutes = new Map();
+
+const APPROVAL_STATUS_TOOL = {
+  name: "lintaya_approval_status",
+  description: "Get the status of an approval request (pending, approved, rejected, executing, succeeded, failed, expired) and its event history. Use it after a write tool to see whether a human approved it.",
+  inputSchema: {
+    type: "object",
+    properties: { approvalId: { type: "string", description: "Approval id returned by the write tool" } },
+    required: ["approvalId"],
+  },
+};
+
+async function handleBuilderTool(toolName, args) {
+  const data = await apiRequest("POST", `/api/assistant/tools/${encodeURIComponent(toolName)}`, args || {});
+  if (data?.status === "approval-required") {
+    const a = data.approval || {};
+    return json({
+      status: "approval-required",
+      approvalId: a.id,
+      action: a.actionTitle || toolName,
+      expiresAt: a.expiresAt || null,
+      message: "Queued in Lintaya's Approval Center. A human must approve it there before it runs.",
+    });
+  }
+  return json(data?.result ?? data);
+}
+
+async function handleApprovalStatus(args) {
+  if (!args.approvalId) return err("approvalId is required.");
+  const a = await apiRequest("GET", `/api/approvals/${encodeURIComponent(args.approvalId)}`);
+  return json({
+    id: a.id, status: a.status, action: a.actionTitle, requester: a.requester,
+    resolvedBy: a.resolvedBy || null, failureReason: a.failureReason || null,
+    events: (a.events || []).map(e => ({ type: e.type, actor: e.actor, at: e.created_at })),
+  });
 }
 
 // ── MCP Server setup ─────────────────────────────────────────────────────────
@@ -518,7 +586,9 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
     generated.push(tool);
   }
   generatedRoutes = routes;
-  return { tools: [...TOOLS, ...generated] };
+  const builder = (await fetchBuilderTools()).map(t => ({ def: buildBuilderTool(t), name: t.name }));
+  builderRoutes = new Map(builder.map(b => [b.def.name, b.name]));
+  return { tools: [...TOOLS, ...builder.map(b => b.def), ...(builder.length ? [APPROVAL_STATUS_TOOL] : []), ...generated] };
 });
 
 server.setRequestHandler(CallToolRequestSchema, async (request) => {

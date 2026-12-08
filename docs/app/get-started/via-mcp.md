@@ -64,3 +64,28 @@ up in **Logs → Conectores** like any other write. Destructive actions (such as
 Outline's `delete-document` and Plane's `delete-issue`) return
 `pending-approval` first. They run only after a local human reviews the exact
 request in **Approval Center**; agents cannot approve their own requests.
+
+## Building Boards, Blocks and Dashboards
+
+The same Builder tools Lintaya's built-in assistant uses are also MCP tools,
+generated from `GET /api/assistant/tools` and named `lintaya_<tool>`:
+
+```text
+lintaya_list_boards              existing Boards (id, title, block count)
+lintaya_list_dashboards          existing Dashboards and the Boards they hold
+lintaya_list_connector_blocks    live blocks of the connectors you configured
+lintaya_list_custom_blocks       existing custom Blocks, to reuse their ids
+lintaya_create_board             a Board with existing Block ids
+lintaya_create_content_block     a Markdown or HTML Block
+lintaya_create_qr_block          a static QR Block
+lintaya_add_connector_block      a Block with live data from one connector
+lintaya_create_dashboard         a Dashboard from existing Board ids
+lintaya_create_dashboard_bundle  Blocks, Boards and Dashboard in one proposal
+lintaya_approval_status          the status of a request the agent filed
+```
+
+The `list_` tools run at once. The `create_` and `add_` tools never create
+anything themselves: each one calls `POST /api/assistant/tools/:name`, which
+files a request in **Approval Center** and returns its `approvalId`. Lintaya
+creates the Board, Block or Dashboard only when a human approves it there.
+The agent can follow the request with `lintaya_approval_status`.

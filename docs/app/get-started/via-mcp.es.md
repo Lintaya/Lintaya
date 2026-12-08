@@ -68,3 +68,29 @@ acciones destructivas (como `delete-document` de Outline y `delete-issue` de
 Plane) primero devuelven `pending-approval`. Solo se ejecutan cuando una persona
 local revisa la solicitud exacta en **Approval Center**; un agente no puede
 aprobar su propia solicitud.
+
+## Crear Boards, Blocks y Dashboards
+
+Las mismas herramientas del Builder que usa el asistente de Lintaya también son
+herramientas MCP, generadas desde `GET /api/assistant/tools` y nombradas
+`lintaya_<herramienta>`:
+
+```text
+lintaya_list_boards              Boards existentes (id, título, cantidad de blocks)
+lintaya_list_dashboards          Dashboards existentes y sus Boards
+lintaya_list_connector_blocks    blocks en vivo de los conectores configurados
+lintaya_list_custom_blocks       Blocks personalizados, para reutilizar sus ids
+lintaya_create_board             un Board con ids de Blocks existentes
+lintaya_create_content_block     un Block de Markdown o HTML
+lintaya_create_qr_block          un Block QR estático
+lintaya_add_connector_block      un Block con datos en vivo de un conector
+lintaya_create_dashboard         un Dashboard con ids de Boards existentes
+lintaya_create_dashboard_bundle  Blocks, Boards y Dashboard en una sola propuesta
+lintaya_approval_status          el estado de una solicitud que hizo el agente
+```
+
+Las herramientas `list_` se ejecutan al momento. Las `create_` y `add_` nunca
+crean nada por sí solas: cada una llama a `POST /api/assistant/tools/:name`,
+que deja una solicitud en **Approval Center** y devuelve su `approvalId`.
+Lintaya crea el Board, Block o Dashboard solo cuando una persona la aprueba
+ahí. El agente puede seguir la solicitud con `lintaya_approval_status`.
