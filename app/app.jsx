@@ -928,19 +928,42 @@ function App() {
   // re-fetching both endpoints on its own.
   const [blockCatalog, setBlockCatalog] = useState([]);
 
+  // The Connectors badge counts the connectors whose last sync came back "ok".
+  // That changes after every sync — a manual one from any connector card, or the
+  // server's own auto-sync, which the page never hears about — so a count taken
+  // once at load goes stale: it kept showing the connectors that were down when
+  // the page opened. Re-count on the config event, when the tab comes back into
+  // view, and every 30 s like the other live badges.
   useEffect(() => {
-    Promise.all([
-      window.HQ_API.request("/api/connectors").catch(() => []),
-      window.HQ_API.request("/api/connectors/status").catch(() => ({})),
-    ]).then(([list, status]) => {
-      if (!Array.isArray(list)) return;
-      // Multi-instance connectors (extra GitLab/GitHub/Bitbucket/Outlook-local
-      // accounts) don't have a fixed key in /api/connectors/status — their
-      // live status is embedded directly on the connector object instead
-      // (see connectors.jsx's effStatus for the same fallback).
-      const active = list.filter(c => ((status?.[c.id] || c.liveStatus)?.status || "offline") === "ok").length;
-      setConnectorCount(active);
-    });
+    let cancelled = false;
+    const refreshConnectorCount = () => {
+      if (document.visibilityState === "hidden") return;
+      Promise.all([
+        window.HQ_API.request("/api/connectors").catch(() => null),
+        window.HQ_API.request("/api/connectors/status").catch(() => ({})),
+      ]).then(([list, status]) => {
+        if (cancelled || !Array.isArray(list)) return;
+        // Multi-instance connectors (extra GitLab/GitHub/Bitbucket/Outlook-local
+        // accounts) don't have a fixed key in /api/connectors/status — their
+        // live status is embedded directly on the connector object instead
+        // (see connectors.jsx's effStatus for the same fallback).
+        const active = list.filter(c => ((status?.[c.id] || c.liveStatus)?.status || "offline") === "ok").length;
+        setConnectorCount(active);
+      });
+    };
+    refreshConnectorCount();
+    const timer = window.setInterval(refreshConnectorCount, 30000);
+    window.addEventListener("hq:connector-config-changed", refreshConnectorCount);
+    document.addEventListener("visibilitychange", refreshConnectorCount);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      window.removeEventListener("hq:connector-config-changed", refreshConnectorCount);
+      document.removeEventListener("visibilitychange", refreshConnectorCount);
+    };
+  }, []);
+
+  useEffect(() => {
     window.HQ_API.request("/api/containers")
       .then(d => { if (typeof d?.running === "number") setContainersCount(d.running); })
       .catch(() => {});
