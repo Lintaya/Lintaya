@@ -1030,9 +1030,16 @@ function registerReposRoutes({
   // spawn without one — their arguments are fixed by the caller, never user input.
   function runProcess(command, args, { cwd, env, timeoutMs = 20 * 60 * 1000, shell = false, onOutput } = {}) {
     return new Promise((resolve, reject) => {
+      // git runs with no one at a terminal. When the stored token is rejected,
+      // git asks for credentials: on a terminal (GIT_TERMINAL_PROMPT) or, on
+      // Windows, through Git Credential Manager, which opens a sign-in window
+      // on the desktop and waits. The request then hangs until the 20-minute
+      // timeout instead of failing with "credentials rejected". Never prompt;
+      // a caller can still override either variable.
+      const promptless = command === "git" ? { GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" } : {};
       const child = spawn(command, args, {
         cwd,
-        env: { ...process.env, ...(env || {}) },
+        env: { ...process.env, ...promptless, ...(env || {}) },
         windowsHide: true,
         shell,
       });
