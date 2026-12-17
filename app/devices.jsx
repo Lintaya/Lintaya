@@ -1087,24 +1087,36 @@ function DevicesView({ onOpenSSH, onCountChange }) {
   const [vaultLoaded, setVaultLoaded] = useState(false);
 
   // Load vault map + items + custom devices once
+  // The three requests are independent: a locked or failing vault must not
+  // hide the device list (with Promise.all one failure dropped all three).
+  // And when the page opened while the server was still down, every request
+  // failed with "offline" and the list stayed empty until a manual reload —
+  // so failed parts retry with a growing delay until they load.
   useEffect(() => {
-    async function load() {
-      try {
-        const [map, items, devs] = await Promise.all([
-          window.HQ_API.request("/api/devices/vault-map"),
-          window.HQ_API.request("/api/vault/items"),
-          window.HQ_API.request("/api/devices"),
-        ]);
-        setVaultMap(map || {});
-        setVaultItems(items || []);
-        setCustomDevices(devs || []);
-        onCountChange?.((window.APP_DATA?.DEVICES?.length || 0) + (devs?.length || 0));
-      } catch (e) {
-        console.warn("[devices] load error:", e.message);
+    let cancelled = false;
+    let timer = null;
+    const pending = { map: true, items: true, devs: true };
+    async function load(attempt) {
+      const [map, items, devs] = await Promise.allSettled([
+        pending.map ? window.HQ_API.request("/api/devices/vault-map") : null,
+        pending.items ? window.HQ_API.request("/api/vault/items") : null,
+        pending.devs ? window.HQ_API.request("/api/devices") : null,
+      ]);
+      if (cancelled) return;
+      if (pending.map && map.status === "fulfilled") { setVaultMap(map.value || {}); pending.map = false; }
+      if (pending.items && items.status === "fulfilled") { setVaultItems(items.value || []); pending.items = false; }
+      if (pending.devs && devs.status === "fulfilled") {
+        setCustomDevices(devs.value || []);
+        onCountChange?.((window.APP_DATA?.DEVICES?.length || 0) + (devs.value?.length || 0));
+        pending.devs = false;
       }
+      const failed = [map, items, devs].filter(r => r.status === "rejected");
+      failed.forEach(r => console.warn("[devices] load error:", r.reason?.message));
       setVaultLoaded(true);
+      if (failed.length && attempt < 8) timer = setTimeout(() => load(attempt + 1), Math.min(30000, 2000 * 2 ** attempt));
     }
-    load();
+    load(0);
+    return () => { cancelled = true; clearTimeout(timer); };
   }, []);
 
   const allStatic = useMemo(() => [...window.APP_DATA.DEVICES, ...customDevices], [customDevices]);
