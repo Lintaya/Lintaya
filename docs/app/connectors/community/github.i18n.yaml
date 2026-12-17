@@ -2,5 +2,5 @@
 # After confirming both documents say the same thing, refresh with:
 # node scripts/verify-translation-pairing.mjs --write docs/app/connectors/community/github.md
 
-docs/app/connectors/community/github.md: f685853fe766ea22ee960bf2ceaaf320d2cae6c8
-docs/app/connectors/community/github.es.md: 54a812baa1494db14526e11f815f6790b21c9649
+docs/app/connectors/community/github.md: 5c6b78bbd2a62cc83fa09fccaa94f72b58236e4d
+docs/app/connectors/community/github.es.md: 9eaff000908077da5332dfd27d02a9ee1e1343ad

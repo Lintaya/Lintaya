@@ -71,19 +71,19 @@ The same Builder tools Lintaya's built-in assistant uses are also MCP tools,
 generated from `GET /api/assistant/tools` with the same names. Clients show
 them under the server's name, as in "lintaya: list boards":
 
-```text
-list_boards              existing Boards (id, title, block count)
-list_dashboards          existing Dashboards and the Boards they hold
-list_connector_blocks    live blocks of the connectors you configured
-list_custom_blocks       existing custom Blocks, to reuse their ids
-create_board             a Board with existing Block ids
-create_content_block     a Markdown or HTML Block
-create_qr_block          a static QR Block
-add_connector_block      a Block with live data from one connector
-create_dashboard         a Dashboard from existing Board ids
-create_dashboard_bundle  Blocks, Boards and Dashboard in one proposal
-approval_status          the status of a request the agent filed
-```
+| Tool | What it does |
+| --- | --- |
+| `list_boards` | existing Boards (id, title, block count) |
+| `list_dashboards` | existing Dashboards and the Boards they hold |
+| `list_connector_blocks` | live blocks of the connectors you configured |
+| `list_custom_blocks` | existing custom Blocks, to reuse their ids |
+| `create_board` | a Board with existing Block ids |
+| `create_content_block` | a Markdown or HTML Block |
+| `create_qr_block` | a static QR Block |
+| `add_connector_block` | a Block with live data from one connector |
+| `create_dashboard` | a Dashboard from existing Board ids |
+| `create_dashboard_bundle` | Blocks, Boards and Dashboard in one proposal |
+| `approval_status` | the status of a request the agent filed |
 
 The `list_` tools run at once. The `create_` and `add_` tools never create
 anything themselves: each one calls `POST /api/assistant/tools/:name`, which

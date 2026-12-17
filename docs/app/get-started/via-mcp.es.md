@@ -76,19 +76,19 @@ herramientas MCP, generadas desde `GET /api/assistant/tools` con los mismos
 nombres. Los clientes las muestran con el nombre del servidor, como en
 "lintaya: list boards":
 
-```text
-list_boards              Boards existentes (id, título, cantidad de blocks)
-list_dashboards          Dashboards existentes y sus Boards
-list_connector_blocks    blocks en vivo de los conectores configurados
-list_custom_blocks       Blocks personalizados, para reutilizar sus ids
-create_board             un Board con ids de Blocks existentes
-create_content_block     un Block de Markdown o HTML
-create_qr_block          un Block QR estático
-add_connector_block      un Block con datos en vivo de un conector
-create_dashboard         un Dashboard con ids de Boards existentes
-create_dashboard_bundle  Blocks, Boards y Dashboard en una sola propuesta
-approval_status          el estado de una solicitud que hizo el agente
-```
+| Herramienta | Qué hace |
+| --- | --- |
+| `list_boards` | Boards existentes (id, título, cantidad de blocks) |
+| `list_dashboards` | Dashboards existentes y sus Boards |
+| `list_connector_blocks` | blocks en vivo de los conectores configurados |
+| `list_custom_blocks` | Blocks personalizados, para reutilizar sus ids |
+| `create_board` | un Board con ids de Blocks existentes |
+| `create_content_block` | un Block de Markdown o HTML |
+| `create_qr_block` | un Block QR estático |
+| `add_connector_block` | un Block con datos en vivo de un conector |
+| `create_dashboard` | un Dashboard con ids de Boards existentes |
+| `create_dashboard_bundle` | Blocks, Boards y Dashboard en una sola propuesta |
+| `approval_status` | el estado de una solicitud que hizo el agente |
 
 Las herramientas `list_` se ejecutan al momento. Las `create_` y `add_` nunca
 crean nada por sí solas: cada una llama a `POST /api/assistant/tools/:name`,
