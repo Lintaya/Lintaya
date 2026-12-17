@@ -50,8 +50,10 @@ window.NAV_ROUTES = NAV_ROUTES;
 // de Infra justamente porque son las mismas barras apiladas que Hosts.
 const SIDEBAR_NAV_GROUPS = [
   { id: "builder",   icon: "builder", children: ["block-catalog", "modules", "dashboards"] },
-  { id: "infra",     icon: "network", children: ["devices", "vms", "containers", "hosts"] },
-  { id: "workspace", icon: "apps",    children: ["passwords", "repos-gitlab", "repos-github", "repos-bitbucket", "calls", "correo"] },
+  // Passwords lives in Infra: the vault holds the SSH and web credentials of
+  // the devices, VMs and hosts listed next to it.
+  { id: "infra",     icon: "network", children: ["devices", "vms", "containers", "hosts", "passwords"] },
+  { id: "workspace", icon: "apps",    children: ["repos-gitlab", "repos-github", "repos-bitbucket", "calls", "correo"] },
   { id: "system",    icon: "sliders", children: ["connectors", "tags", "sshlogs", "approvals"] },
 ];
 window.SIDEBAR_NAV_GROUPS = SIDEBAR_NAV_GROUPS;

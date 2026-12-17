@@ -1974,8 +1974,13 @@ function ConnectorNameEditor({ conn, onRenamed }) {
     setEditing(false);
     if (!trimmed || trimmed === conn.name) { setValue(conn.name); return; }
     try {
-      const updated = await window.HQ_API.request(`/api/connectors/${conn.id}`, { method: "PUT", body: { name: trimmed } });
-      onRenamed(updated);
+      // The label lives in the per-connection override (kv connector-names),
+      // which every listing, the sidebar and Home read first. PUT
+      // /api/connectors/:id only changed the seeded row underneath it, so an
+      // existing override kept winning and the menu never changed; and a
+      // connector built from its manifest has no row at all for PUT to find.
+      const r = await window.HQ_API.request(`/api/connectors/${encodeURIComponent(conn.id)}/name`, { method: "POST", body: { name: trimmed } });
+      onRenamed({ ...conn, name: r.name || trimmed });
     } catch (e) {
       window.dispatchEvent(new CustomEvent("toast", { detail: { msg: t("connectors.rename.failed", "", { message: e.message }), kind: "error" } }));
       setValue(conn.name);
