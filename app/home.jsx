@@ -158,7 +158,11 @@ function IssueDetailModal({ issue, onClose, connectionId = "plane" }) {
                 <div style={{ fontSize: 10.5, fontWeight: 700, color: "var(--muted-fg)", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 8 }}>{t("home.issue.description")}</div>
                 {data.description_html ? (
                   <div style={{ fontSize: 13, lineHeight: 1.65, color: "var(--fg)", background: "var(--muted)", borderRadius: 8, padding: "12px 14px", maxHeight: 300, overflowY: "auto", whiteSpace: "pre-wrap" }}>
-                    {(() => { const d = document.createElement("div"); d.innerHTML = data.description_html; return d.textContent || d.innerText || ""; })()}
+                    {/* The issue HTML comes from Plane, written by anyone who can edit issues there.
+                        Parse it with DOMParser: a document it creates is inert, so an
+                        <img onerror> inside never runs. A div from document.createElement
+                        belongs to this page and does run it, even when it is never attached. */}
+                    {new DOMParser().parseFromString(String(data.description_html), "text/html").body.textContent || ""}
                   </div>
                 ) : data.description ? (
                   <div style={{ fontSize: 13, lineHeight: 1.65, color: "var(--fg)", background: "var(--muted)", borderRadius: 8, padding: "12px 14px" }}>
