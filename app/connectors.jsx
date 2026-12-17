@@ -2669,13 +2669,31 @@ function ConnectorDetail({ conn, liveStatus, liveLog, account, onClose, onPulse,
         <ConnectorDetailZoneWrap mobile={mobile} tag="section" ariaLabel={t("connectors.detail.dataAiContext")} style={{ ...zoneCol, flex: 1 }}
           id="zone2" openSection={openSection} setOpenSection={setOpenSection} title={t("connectors.detail.dataAiContext")}>
           <div style={zoneHeading}>{t("connectors.detail.dataAiContext")}</div>
+          {/* The AI context comes first: it is what an agent reads before it
+              writes through this connector, and below a long synced list it
+              went unseen. The zone used to be titled "Data & AI context", which
+              repeated this row's own label; the zone is now just "Data". */}
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
+            <div style={sectionLabel}>{t("connectors.aiContext.title")}</div>
+            {!showAIContext && (
+              <button onClick={() => setShowAIContext(true)} style={{ ...secondaryBtn, height: 24, padding: "0 8px", fontSize: 11 }}>
+                {t("connectors.detail.show")}
+              </button>
+            )}
+          </div>
 
 
           {/* Plane.so live data — projects list */}
+          {/* Collapsed by default: a workspace with dozens of projects pushed
+              everything below this list out of view, and the AI context file
+              went unnoticed underneath it. Native <details> keeps it keyboard-
+              operable and announced as expandable without extra ARIA. */}
           {isPlane && liveStatus?.projects?.length > 0 && (
-            <div>
-              <div style={sectionLabel}>{t("connectors.detail.projectsSynced")}</div>
-              <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+            <details>
+              <summary style={{ ...sectionLabel, cursor: "pointer", userSelect: "none" }}>
+                {t("connectors.detail.projectsSynced")} ({liveStatus.projects.length})
+              </summary>
+              <div style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 6 }}>
                 {liveStatus.projects.map(p => (
                   <div key={p.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "7px 10px", background: "var(--muted)", borderRadius: 6, fontSize: 12 }}>
                     <span style={{ width: 8, height: 8, borderRadius: 999, background: "#f97316", flexShrink: 0 }} />
@@ -2685,7 +2703,7 @@ function ConnectorDetail({ conn, liveStatus, liveLog, account, onClose, onPulse,
                   </div>
                 ))}
               </div>
-            </div>
+            </details>
           )}
 
           {/* Portainer live summary */}
@@ -2890,14 +2908,6 @@ function ConnectorDetail({ conn, liveStatus, liveLog, account, onClose, onPulse,
                 )}
               </div>
             )}
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
-              <div style={sectionLabel}>{t("connectors.aiContext.title")}</div>
-              {!showAIContext && (
-                <button onClick={() => setShowAIContext(true)} style={{ ...secondaryBtn, height: 24, padding: "0 8px", fontSize: 11 }}>
-                  {t("connectors.detail.show")}
-                </button>
-              )}
-            </div>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
               <div style={sectionLabel}>{t("connectors.detail.activityLog")}</div>
               {!showActivityLog && (
