@@ -1617,6 +1617,51 @@ const gitToolbarBtn = {
   borderRadius: 5, fontSize: 11, fontWeight: 600, color: "var(--fg)", cursor: "pointer", fontFamily: "inherit", flex: 1,
 };
 
+// Fetch / Pull / Push. While its own action runs, the button keeps its label
+// (so it does not shrink to "…"), its arrow moves in the action's direction
+// (down for fetch/pull, up for push) and a small light runs along its bottom
+// edge — the same beam as the repository's top bar, in miniature.
+function GitToolbarButton({ action, busy, icon, label, onClick, primary }) {
+  const running = busy === action;
+  const up = action === "push";
+  return (
+    <button
+      onClick={onClick}
+      disabled={!!busy}
+      aria-busy={running}
+      style={{
+        ...gitToolbarBtn,
+        ...(primary ? { background: "var(--accent)", color: "white", borderColor: "var(--accent)" } : null),
+        position: "relative", overflow: "hidden",
+        opacity: busy && !running ? 0.55 : 1,
+        cursor: busy ? "default" : "pointer",
+      }}
+    >
+      {running && (
+        <style>{`
+          @keyframes lintaya-git-arrow-down { 0% { transform: translateY(-3px); opacity: 0; } 40% { opacity: 1; } 100% { transform: translateY(3px); opacity: 0; } }
+          @keyframes lintaya-git-arrow-up   { 0% { transform: translateY(3px);  opacity: 0; } 40% { opacity: 1; } 100% { transform: translateY(-3px); opacity: 0; } }
+          @keyframes lintaya-git-btn-beam   { 0% { left: -40px; } 100% { left: 100%; } }
+        `}</style>
+      )}
+      <span style={{
+        display: "inline-block",
+        animation: running ? `${up ? "lintaya-git-arrow-up" : "lintaya-git-arrow-down"} .8s ease-in-out infinite` : "none",
+      }}>{icon}</span>
+      {label}
+      {running && (
+        <span aria-hidden="true" style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 2, overflow: "hidden", pointerEvents: "none" }}>
+          <span style={{
+            position: "absolute", top: 0, width: 40, height: 2,
+            background: `linear-gradient(90deg, transparent, ${primary ? "white" : "var(--accent)"}, transparent)`,
+            animation: "lintaya-git-btn-beam 1s linear infinite",
+          }} />
+        </span>
+      )}
+    </button>
+  );
+}
+
 function BranchList({ branches, selectedBranch, currentBranch, onSelect, onCheckout, checkingOut }) {
   const locals  = branches.filter(b => !b.remote);
   const remotes = branches.filter(b => b.remote);
@@ -2307,15 +2352,35 @@ function HistoryPanel({ repo, branch, onBranchChanged }) {
     }
   };
 
+  // The toast alone was not enough: it disappears after ~2 s, so a rejected
+  // pull (diverged branches) looked like "nothing happened". The result of
+  // the last fetch/pull/push stays under the buttons until dismissed or until
+  // the next action, with git's own output on success ("Already up to date.").
+  const [gitResult, setGitResult] = useState(null); // { label, ok, text, hint }
+
   const runGitAction = async (action, label) => {
     setBusy(action);
+    setGitResult(null);
     try {
-      await window.HQ_API.request(`/api/connectors/${repo.provider}/projects/${encodeURIComponent(repo.id)}/git/${action}`, { method: "POST" });
+      const r = await window.HQ_API.request(`/api/connectors/${repo.provider}/projects/${encodeURIComponent(repo.id)}/git/${action}`, { method: "POST" });
       toast(`${label} OK`, "ok");
+      setGitResult({ label, ok: true, text: (r && r.output) || "OK" });
       loadBranches();
       loadLog(selectedBranch);
     } catch (e) {
       toast(window.I18N.t("ui.repos.operationFailed", "{0} failed: ", { 0: label }) + e.message, "error");
+      setGitResult({
+        label,
+        ok: false,
+        text: e.message,
+        // t() returns the key itself when no string exists, so only codes
+        // with a written hint get one.
+        hint: (() => {
+          const key = `ui.repos.gitHint.${e.code}`;
+          const text = e.code ? window.I18N.t(key) : "";
+          return text && text !== key ? text : "";
+        })(),
+      });
     } finally {
       setBusy(null);
     }
@@ -2328,10 +2393,30 @@ function HistoryPanel({ repo, branch, onBranchChanged }) {
     <div style={{ display: "flex", height: "100%", overflow: "hidden", width: "100%" }}>
       <div style={{ width: branchesWidth, flexShrink: 0, overflow: "auto", padding: 10, display: "flex", flexDirection: "column", gap: 10 }}>
         <div style={{ display: "flex", gap: 4 }}>
-          <button onClick={() => runGitAction("fetch", "Fetch")} disabled={!!busy} style={gitToolbarBtn}>{busy === "fetch" ? "…" : "⤓ Fetch"}</button>
-          <button onClick={() => runGitAction("pull", "Pull")} disabled={!!busy} style={gitToolbarBtn}>{busy === "pull" ? "…" : `⇩ ${rt("repos.pull", "Pull")}`}</button>
-          <button onClick={() => runGitAction("push", "Push")} disabled={!!busy} style={{ ...gitToolbarBtn, background: "var(--accent)", color: "white", borderColor: "var(--accent)" }}>{busy === "push" ? "…" : `⇧ ${rt("repos.push", "Push")}`}</button>
+          <GitToolbarButton action="fetch" busy={busy} icon="⤓" label="Fetch" onClick={() => runGitAction("fetch", "Fetch")} />
+          <GitToolbarButton action="pull" busy={busy} icon="⇩" label={rt("repos.pull", "Pull")} onClick={() => runGitAction("pull", "Pull")} />
+          <GitToolbarButton action="push" busy={busy} icon="⇧" label={rt("repos.push", "Push")} onClick={() => runGitAction("push", "Push")} primary />
         </div>
+        {gitResult && (
+          <div role={gitResult.ok ? "status" : "alert"} style={{
+            position: "relative", padding: "7px 24px 7px 9px", borderRadius: 6, fontSize: 11.5, lineHeight: 1.4,
+            border: `1px solid ${gitResult.ok ? "#86efac" : "#fca5a5"}`,
+            background: gitResult.ok ? "#f0fdf4" : "#fef2f2",
+            color: gitResult.ok ? "#166534" : "#991b1b",
+          }}>
+            <div style={{ fontWeight: 600, marginBottom: 2 }}>
+              {gitResult.ok
+                ? `${gitResult.label} OK`
+                : window.I18N.t("ui.repos.operationFailedTitle", "{0} failed", { 0: gitResult.label })}
+            </div>
+            <div style={{ whiteSpace: "pre-wrap", wordBreak: "break-word", fontFamily: gitResult.ok ? "var(--font-mono, monospace)" : "inherit", maxHeight: 120, overflow: "auto" }}>{gitResult.text}</div>
+            {gitResult.hint && <div style={{ marginTop: 5, color: "var(--fg)" }}>{gitResult.hint}</div>}
+            <button onClick={() => setGitResult(null)} aria-label={window.I18N.t("home.close", "Close")} style={{
+              position: "absolute", top: 3, right: 4, border: 0, background: "transparent", cursor: "pointer",
+              fontSize: 13, lineHeight: 1, color: "inherit", padding: 2,
+            }}>×</button>
+          </div>
+        )}
         {branches === null ? (
           <div style={{ fontSize: 11.5, color: "var(--muted-fg)" }}>{window.I18N.t("settings.loading", "Loading…")}</div>
         ) : (
@@ -3314,6 +3399,29 @@ function RepoDetail({ repo, onClose, onClone, onLinkExisting, cloning, onPlayNet
   const isGenericPlayable = isLocal && !isNetworkToolsLocal && !!repo.localClone?.playable;
   const isGenericRunning = repoRuntime?.status === "running";
   const genericBusy = playingRepoId === repo.id;
+
+  // Requests in flight for THIS repository (git, files, pipelines, clone…),
+  // counted from the paths api.js announces. While any is pending, a beam of
+  // light runs along the bottom edge of the top bar, like the sidebar's sync
+  // beam. Polling requests are short, so a quick one barely shows.
+  const [repoLoading, setRepoLoading] = useState(0);
+  useEffect(() => {
+    const prefix = `/projects/${encodeURIComponent(repo.id)}`;
+    const mine = (path) => {
+      const at = String(path || "").split("?")[0].indexOf(prefix);
+      if (at < 0) return false;
+      const next = String(path).split("?")[0].charAt(at + prefix.length);
+      return next === "" || next === "/";
+    };
+    const onActivity = (e) => {
+      if (mine(e.detail?.path)) setRepoLoading(n => Math.max(0, n + (e.detail.delta || 0)));
+    };
+    window.addEventListener("hq:request-activity", onActivity);
+    return () => { window.removeEventListener("hq:request-activity", onActivity); setRepoLoading(0); };
+  }, [repo.id]);
+  const busyAnything = repoLoading > 0 || cloning || envBusy || genericBusy || networkToolsBusy;
+  const darkTheme = document.documentElement.dataset.theme === "dark";
+
   const [tab, setTab]         = useState("code"); // code | build
   // Orden de las pestañas, por navegador — es una preferencia de esta pantalla,
   // igual que el orden del menú lateral. Guarda solo las claves: qué pestañas
@@ -3445,8 +3553,23 @@ function RepoDetail({ repo, onClose, onClone, onLinkExisting, cloning, onPlayNet
       display: "flex", flexDirection: "column",
     }}>
       {/* Top bar */}
-      <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 16px", borderBottom: "1px solid var(--border)", flexWrap: "wrap" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 16px", borderBottom: "1px solid var(--border)", flexWrap: "wrap", position: "relative" }}>
+        <img
+          src={darkTheme ? "assets/brand/lintaya-icon-dark.png" : "assets/brand/lintaya-icon-light.png"}
+          alt="Lintaya"
+          title="Lintaya"
+          style={{ height: 24, width: "auto", objectFit: "contain", flexShrink: 0 }}
+        />
         <button onClick={onClose} style={{ background: "none", border: 0, cursor: "pointer", color: "var(--muted-fg)", fontSize: 16, padding: 4 }}>←</button>
+        {busyAnything && (
+          <>
+            <style>{`@keyframes lintaya-repo-beam { 0% { left: -120px; } 100% { left: 100%; } }`}</style>
+            <div aria-hidden="true" style={{ position: "absolute", left: 0, right: 0, bottom: -1, height: 2, overflow: "hidden", pointerEvents: "none" }}>
+              <div style={{ position: "absolute", top: 0, width: 120, height: 2, background: "linear-gradient(90deg, transparent, var(--accent), transparent)", animation: "lintaya-repo-beam 1.4s linear infinite" }} />
+            </div>
+            <span role="status" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>{window.I18N.t("settings.loading", "Loading…")}</span>
+          </>
+        )}
         <span style={{ fontFamily: "var(--font-mono)", fontWeight: 600, fontSize: 14 }}>{repo.path}</span>
         <VisibilityBadge visibility={repo.visibility} />
         <ForkBadge fork={repo.fork} />

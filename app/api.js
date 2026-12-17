@@ -145,14 +145,22 @@
     window.dispatchEvent(new CustomEvent("hq:sync-activity", { detail: { active: syncsInFlight } }));
   }
 
+  // Every request, sync or not, is also announced with its path, so a view
+  // can light its own loading beam for just the requests that belong to it
+  // (the repository detail counts the ones under /projects/<its id>/).
+  function announceRequest(path, delta) {
+    window.dispatchEvent(new CustomEvent("hq:request-activity", { detail: { path, delta } }));
+  }
+
   async function request(path, options = {}) {
     const isSync = (options.method || "GET") === "POST" && SYNC_PATH.test(path);
-    if (!isSync) return send(path, options);
-    announceSyncs(1);
+    announceRequest(path, 1);
+    if (isSync) announceSyncs(1);
     try {
       return await send(path, options);
     } finally {
-      announceSyncs(-1);
+      if (isSync) announceSyncs(-1);
+      announceRequest(path, -1);
     }
   }
 
