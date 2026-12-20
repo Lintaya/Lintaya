@@ -1,5 +1,8 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 const Database = require("better-sqlite3");
 const { createApp, requireAuth } = require("../app");
 const { MAIN_MIGRATIONS, migrate } = require("../core/database");
@@ -8,7 +11,15 @@ const { registerAISettingsRoutes, buildConnectorLiveContext } = require("./ai-se
 const { registerApprovalRoutes } = require("./approvals");
 const { runWriteTool } = require("../core/assistant-tools");
 const { createApprovalStore } = require("../core/services/approval-store");
+const { createHumanApproval, writeApprovalPassword } = require("../core/services/human-approval");
 const { request } = require("./test-http-harness");
+
+const approvalDir = fs.mkdtempSync(path.join(os.tmpdir(), "lintaya-ai-routes-"));
+const approvalFile = path.join(approvalDir, "approval.json");
+const approvalPassword = "correct approval password";
+writeApprovalPassword(approvalFile, approvalPassword);
+const humanApproval = createHumanApproval({ file: approvalFile });
+test.after(() => fs.rmSync(approvalDir, { recursive: true, force: true }));
 
 function setup({ config = {}, kvSeed = {} } = {}) {
   const db = new Database(":memory:");
@@ -43,13 +54,14 @@ function setup({ config = {}, kvSeed = {} } = {}) {
     app, requireAuth, approvalStore,
     executeAction: async () => { throw new Error("executeAction must not be called for assistant tool proposals"); },
     runWriteTool, kvGet, kvSet, sendAppError,
+    humanApproval,
   });
   const get = (key) => (kv.has(key) ? kv.get(key) : null);
   return {
     app,
     headers: { authorization: "Bearer test-token" },
     db, kv, get, approvalStore,
-    close: () => db.close(),
+    close: () => db.close(), humanApproval,
   };
 }
 
@@ -511,7 +523,8 @@ test("approving an assistant write-tool proposal runs it for real, through the s
     actionTitle: 'Crear Board "Infra"', input: { title: "Infra", blockIds: ["gitlab.recent-commits"] },
     requester: "agent:assistant",
   });
-  const res = await request(env.app, "POST", `/api/approvals/${approval.id}/approve`, { headers: env.headers, body: {} });
+  const session = await env.humanApproval.unlock(approvalPassword);
+  const res = await request(env.app, "POST", `/api/approvals/${approval.id}/approve`, { headers: { ...env.headers, "x-lintaya-approval": session.token }, body: {} });
   assert.equal(res.status, 200);
   assert.equal(res.json().approval.status, "succeeded");
   assert.equal(res.json().result.result.title, "Infra");
@@ -540,7 +553,8 @@ test("an invalid write-tool proposal is marked failed instead of silently vanish
     connectionId: "assistant", connectorTypeId: "assistant", actionId: "create_board",
     actionTitle: "Crear Board", input: {}, requester: "agent:assistant", // missing required title
   });
-  const res = await request(env.app, "POST", `/api/approvals/${approval.id}/approve`, { headers: env.headers, body: {} });
+  const session = await env.humanApproval.unlock(approvalPassword);
+  const res = await request(env.app, "POST", `/api/approvals/${approval.id}/approve`, { headers: { ...env.headers, "x-lintaya-approval": session.token }, body: {} });
   assert.equal(res.status, 400);
   const failed = env.approvalStore.get(approval.id);
   assert.equal(failed.status, "failed");
@@ -564,7 +578,8 @@ test("one approved dashboard bundle creates the complete hierarchy", async () =>
   assert.equal(env.get("module-pages"), null, "a pending proposal must not create Boards");
   assert.equal(env.get("dashboards"), null, "a pending proposal must not create the Dashboard");
 
-  const res = await request(env.app, "POST", `/api/approvals/${approval.id}/approve`, { headers: env.headers, body: {} });
+  const session = await env.humanApproval.unlock(approvalPassword);
+  const res = await request(env.app, "POST", `/api/approvals/${approval.id}/approve`, { headers: { ...env.headers, "x-lintaya-approval": session.token }, body: {} });
   assert.equal(res.status, 200);
   assert.equal(res.json().approval.status, "succeeded");
   assert.equal(env.get("custom-blocks").length, 2);

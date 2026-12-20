@@ -83,7 +83,7 @@ function createApprovalStore({ db, now = Date.now, ttlMs = 10 * 60 * 1000, newId
     const requestedAt = now();
     const row = {
       id, connectionId, connectorTypeId, actionId, actionTitle,
-      input: input ?? {}, inputHash: fingerprint(input ?? {}), requester: requester || "human:local", requestId: requestId || null,
+      input: input ?? {}, inputHash: fingerprint(input ?? {}), requester: requester || "unverified:local", requestId: requestId || null,
       requestedAt, expiresAt: requestedAt + ttlMs,
     };
     insert.run(id, row.connectionId, row.connectorTypeId, row.actionId, row.actionTitle, JSON.stringify(row.input), row.inputHash, row.requester, row.requestId, PENDING, row.requestedAt, row.expiresAt);
@@ -98,8 +98,10 @@ function createApprovalStore({ db, now = Date.now, ttlMs = 10 * 60 * 1000, newId
     const row = getRow.get(id);
     if (!row) throw AppError.notFound("approval-not-found");
     if (row.status !== PENDING) throw AppError.conflict("approval-not-pending", { status: row.status });
-    if (!approver || approver.startsWith("agent:")) throw AppError.forbidden("approval-requires-human");
-    if (row.requester === approver) throw AppError.forbidden("approval-self-approval-forbidden");
+    if (decision === "approve") {
+      if (!approver || !approver.startsWith("human:")) throw AppError.forbidden("approval-requires-human");
+      if (row.requester === approver) throw AppError.forbidden("approval-self-approval-forbidden");
+    }
     const changed = decision === "approve"
       ? approve.run(now(), approver, id, now()).changes
       : reject.run(now(), approver, id).changes;

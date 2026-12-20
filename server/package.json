@@ -10,10 +10,11 @@
   },
   "scripts": {
     "start": "node server.js",
+    "approval-password": "node set-approval-password.js",
     "dev": "node -e \"process.env.PORT=process.env.PORT||'3000';require('./server.js').startServer()\"",
     "test": "npm run test:analysis && npm run test:http && npm run test:core && npm run test:routes && npm run test:connectors",
     "test:analysis": "node analysis/analysis.test.js",
-    "test:http": "node --test app.test.js",
+    "test:http": "node --test app.test.js set-approval-password.test.js",
     "test:routes": "node --test \"routes/*.test.js\"",
     "test:core": "node --test \"core/**/*.test.js\"",
     "test:connectors": "node --test \"connectors/**/*.test.js\"",

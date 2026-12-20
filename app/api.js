@@ -17,6 +17,25 @@
   // re-fetch everything with the new token, which is only safe when something
   // will still be holding it afterwards.
   let tokenPersisted = false;
+  let approvalToken = "";
+  let approvalExpiresAt = 0;
+  let approvalDialogPromise = null;
+  const APPROVAL_RETRY_CODES = new Set([
+    "APPROVAL_SESSION_REQUIRED",
+    "APPROVAL_PASSWORD_NOT_CONFIGURED",
+    "APPROVAL_PASSWORD_FILE_INVALID",
+  ]);
+
+  function clearApprovalSession() {
+    approvalToken = "";
+    approvalExpiresAt = 0;
+  }
+
+  function liveApprovalHeader(headers = {}) {
+    if (approvalToken && approvalExpiresAt > Date.now()) headers["X-Lintaya-Approval"] = approvalToken;
+    else clearApprovalSession();
+    return headers;
+  }
 
   // Getters, not the Storage objects themselves: with cookies or site data
   // blocked, merely reading `window.localStorage` throws — before any try/catch
@@ -77,6 +96,7 @@
   }
 
   function setToken(token) {
+    clearApprovalSession();
     const next = (token || "").trim();
     memoryToken = next;
     memoryTokenSet = true;
@@ -105,6 +125,7 @@
   }
 
   function clearToken() {
+    clearApprovalSession();
     return setToken("");
   }
 
@@ -223,40 +244,99 @@
     return payload;
   }
 
-  async function downloadBackup(password) {
-    const headers = { "Content-Type": "application/json" };
-    const token = getToken();
-    if (token) headers.Authorization = `Bearer ${token}`;
-    const response = await fetch("/api/backups/export", { method: "POST", headers, body: JSON.stringify({ password }) });
-    if (!response.ok) {
-      if (response.status === 401) window.dispatchEvent(new CustomEvent("hq:unauthorized"));
-      let payload = null;
-      try { payload = JSON.parse(await response.text()); } catch {}
-      throw apiError(response, payload);
+  async function unlockApproval(password) {
+    const result = await request("/api/human-approval/unlock", { method: "POST", body: { password } });
+    approvalToken = result?.token || "";
+    approvalExpiresAt = Number(result?.expiresAt) || 0;
+    return { expiresAt: approvalExpiresAt };
+  }
+
+  async function lockApproval() {
+    try {
+      return await request("/api/human-approval/lock", { method: "POST", headers: liveApprovalHeader({}) });
+    } finally {
+      clearApprovalSession();
     }
-    return {
-      blob: await response.blob(),
-      filename: (response.headers.get("Content-Disposition") || "").match(/filename=\"?([^\";]+)\"?/i)?.[1] || "lintaya-backup.lhq",
-    };
+  }
+
+  function getApprovalStatus() {
+    return request("/api/human-approval");
+  }
+
+  async function askForApproval() {
+    if (!approvalDialogPromise) {
+      if (typeof window.__openHumanApprovalDialog !== "function") {
+        const error = new Error("Human approval dialog is not mounted.");
+        error.code = "APPROVAL_DIALOG_UNAVAILABLE";
+        throw error;
+      }
+      approvalDialogPromise = Promise.resolve().then(() => window.__openHumanApprovalDialog()).finally(() => {
+        approvalDialogPromise = null;
+      });
+    }
+    await approvalDialogPromise;
+  }
+
+  async function withApproval(operation) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (!(approvalToken && approvalExpiresAt > Date.now())) clearApprovalSession();
+      if (!approvalToken) await askForApproval();
+      try {
+        return await operation();
+      } catch (error) {
+        if (!APPROVAL_RETRY_CODES.has(error?.code) || attempt !== 0) throw error;
+        clearApprovalSession();
+      }
+    }
+    throw new Error("Human approval failed.");
+  }
+
+  function approvalRequest(path, options = {}) {
+    return withApproval(() => request(path, { ...options, headers: liveApprovalHeader({ ...(options.headers || {}) }) }));
+  }
+
+  function approve(id) {
+    return approvalRequest(`/api/approvals/${encodeURIComponent(id)}/approve`, { method: "POST" });
+  }
+
+  async function downloadBackup(password) {
+    return withApproval(async () => {
+      const headers = liveApprovalHeader({ "Content-Type": "application/json" });
+      const token = getToken();
+      if (token) headers.Authorization = `Bearer ${token}`;
+      const response = await fetch("/api/backups/export", { method: "POST", headers, body: JSON.stringify({ password }) });
+      if (!response.ok) {
+        if (response.status === 401) window.dispatchEvent(new CustomEvent("hq:unauthorized"));
+        let payload = null;
+        try { payload = JSON.parse(await response.text()); } catch {}
+        throw apiError(response, payload);
+      }
+      return {
+        blob: await response.blob(),
+        filename: (response.headers.get("Content-Disposition") || "").match(/filename=\"?([^\";]+)\"?/i)?.[1] || "lintaya-backup.lhq",
+      };
+    });
   }
 
   async function importBackup(file, password) {
-    const headers = {
-      "Content-Type": file.type || "application/vnd.lintaya.backup+json",
-      "X-Lintaya-Backup-Password": password,
-      "X-Lintaya-Backup-Confirm": "RESTORE",
-    };
-    const token = getToken();
-    if (token) headers.Authorization = `Bearer ${token}`;
-    const response = await fetch("/api/backups/import", { method: "POST", headers, body: file });
-    const raw = await response.text();
-    let payload = null;
-    try { payload = raw ? JSON.parse(raw) : null; } catch { payload = raw; }
-    if (!response.ok) {
-      if (response.status === 401) window.dispatchEvent(new CustomEvent("hq:unauthorized"));
-      throw apiError(response, payload);
-    }
-    return payload;
+    return withApproval(async () => {
+      const headers = liveApprovalHeader({
+        "Content-Type": file.type || "application/vnd.lintaya.backup+json",
+        "X-Lintaya-Backup-Password": password,
+        "X-Lintaya-Backup-Confirm": "RESTORE",
+      });
+      const token = getToken();
+      if (token) headers.Authorization = `Bearer ${token}`;
+      const response = await fetch("/api/backups/import", { method: "POST", headers, body: file });
+      const raw = await response.text();
+      let payload = null;
+      try { payload = raw ? JSON.parse(raw) : null; } catch { payload = raw; }
+      if (!response.ok) {
+        if (response.status === 401) window.dispatchEvent(new CustomEvent("hq:unauthorized"));
+        throw apiError(response, payload);
+      }
+      return payload;
+    });
   }
 
   window.HQ_API = {
@@ -269,6 +349,10 @@
     syncsInFlight: () => syncsInFlight,
     downloadBackup,
     importBackup,
+    approve,
+    unlockApproval,
+    lockApproval,
+    getApprovalStatus,
     getVaultStatus() {
       return request("/api/vault/status");
     },

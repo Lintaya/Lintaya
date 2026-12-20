@@ -7,10 +7,10 @@ const { AppError } = require("../core/errors");
 const { ASSISTANT_CONNECTOR_TYPE_ID } = require("./approvals");
 
 // Same shape the executor uses for connector actions: an X-Actor header marks the
-// caller as an agent; without one the request comes from the local human.
+// caller as an agent; without one the request is not identified as human.
 function requesterFor(req) {
   const actor = String(req.get("X-Actor") || "").trim().slice(0, 64);
-  return actor ? `agent:${actor}` : "human:local";
+  return actor ? `agent:${actor}` : "unverified:local";
 }
 
 // Shallow check of the tool's input schema, enough to reject a proposal that is

@@ -29,6 +29,8 @@ server/start-dev.js
 
 # API token generated on first start when LINTAYA_TOKEN is unset
 server/.lintaya-token
+server/.lintaya-approval
+server/.lintaya-approval.*.tmp
 # Bitwarden installation key
 bitwarden/settings.env
 

@@ -64,6 +64,27 @@ está activo; las rutas API autenticadas requieren Authorization: Bearer
 No hagas commit de start-dev.js, personal-hq.db, exportaciones de vault, archivos
 de respaldo, tokens o claves privadas.
 
+## Definir la contraseña de aprobación
+
+Aprobar una acción y exportar o restaurar un respaldo requieren una contraseña de
+aprobación, distinta del token de API que también tienen los agentes y el CLI.
+Hasta que la definas, esas operaciones se rechazan. Desde la raíz del
+repositorio, en tu propia terminal:
+
+```powershell
+node server/set-approval-password.js
+```
+
+El comando pide al menos 12 caracteres y guarda solo un hash con sal en
+server/.lintaya-approval, que Git ignora. Ejecútalo de nuevo para cambiar la
+contraseña. Define LINTAYA_APPROVAL_FILE, tanto para el comando como para el
+servidor, si quieres guardar el archivo en otro lugar. La aplicación pide la
+contraseña cuando hace falta y la recuerda 15 minutos en esa pestaña.
+
+No le des esta contraseña a un agente. Protege frente a un agente que solo tiene
+el token de API; uno que pueda escribir archivos o ejecutar comandos con tu
+usuario en el servidor podría reemplazar el archivo.
+
 ## Configurar secretos de conectores
 
 La configuración de conectores usa LINTAYA_SECRET_STORE. Conserva secretos fuera
@@ -102,7 +123,8 @@ o un issue público.
 ## Respaldar y mover una instancia local
 
 Usa **Settings → Backups** para crear un respaldo cifrado .lhq y restaurarlo en
-el servidor destino. El respaldo puede contener datos de Lintaya y valores de
+el servidor destino. Cada servidor tiene su propia contraseña de aprobación, que
+no forma parte del respaldo. El respaldo puede contener datos de Lintaya y valores de
 conectores configurados, por lo que solo debe transferirse por un canal cifrado
 confiable y conservar su contraseña por separado.
 

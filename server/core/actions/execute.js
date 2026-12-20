@@ -45,7 +45,7 @@ function createActionExecutor({ registry, kvGet, kvSet, connectorLog, resolveCon
       if (!approvalId) {
         const approval = approvalStore?.request({
           connectionId, connectorTypeId, actionId: action.id, actionTitle: action.title,
-          input: input ?? {}, requester: actor ? `agent:${actor}` : "human:local", requestId,
+          input: input ?? {}, requester: actor ? `agent:${actor}` : "unverified:local", requestId,
         });
         connectorLog(connectionId, "warn", `${connectorTypeId}.${action.id} — pending approval`, {
           ...auditBase, ...(approval ? { approvalId: approval.id } : {}),

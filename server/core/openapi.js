@@ -81,6 +81,60 @@ function generateOpenAPISpec({ connectors = [] } = {}) {
       },
     },
 
+    "/api/human-approval": {
+      get: {
+        tags: ["Human Approval"],
+        summary: "Get human approval password status",
+        security: [{ bearerAuth: [] }],
+        responses: {
+          "200": { description: "Configuration status and setup command", content: { "application/json": { schema: { $ref: "#/components/schemas/HumanApprovalStatus" } } } },
+          "503": { $ref: "#/components/responses/HumanApprovalUnavailable" },
+        },
+      },
+    },
+
+    "/api/human-approval/unlock": {
+      post: {
+        tags: ["Human Approval"],
+        summary: "Unlock human approval for this tab",
+        security: [{ bearerAuth: [] }],
+        requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/HumanApprovalUnlock" } } } },
+        responses: {
+          "200": { description: "Session token and fixed expiry", headers: { "Cache-Control": { schema: { type: "string", example: "no-store" } } } },
+          "403": { $ref: "#/components/responses/HumanApprovalForbidden" },
+          "429": { description: "Password guessing throttled", content: { "application/problem+json": { schema: { $ref: "#/components/schemas/ProblemDetails" } } } },
+          "503": { $ref: "#/components/responses/HumanApprovalUnavailable" },
+        },
+      },
+    },
+
+    "/api/human-approval/lock": {
+      post: {
+        tags: ["Human Approval"],
+        summary: "Lock the current human approval session",
+        security: [{ bearerAuth: [] }],
+        parameters: [{ $ref: "#/components/parameters/HumanApprovalHeader" }],
+        responses: { "200": { description: "Session closed" } },
+      },
+    },
+
+    "/api/approvals/{approvalId}/approve": {
+      post: {
+        tags: ["Approvals"],
+        summary: "Approve and execute a pending request",
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: "approvalId", in: "path", required: true, schema: { type: "string" } },
+          { $ref: "#/components/parameters/HumanApprovalHeader" },
+        ],
+        responses: {
+          "200": { description: "Approved request executed" },
+          "403": { $ref: "#/components/responses/HumanApprovalForbidden" },
+          "503": { $ref: "#/components/responses/HumanApprovalUnavailable" },
+        },
+      },
+    },
+
     "/llms.txt": {
       get: {
         tags: ["AI Context"],
@@ -187,6 +241,7 @@ function generateOpenAPISpec({ connectors = [] } = {}) {
         summary: "Export an encrypted Lintaya backup",
         description: "Creates an encrypted logical backup of the main database and repository settings. The passphrase is used only for this request and is never stored.",
         security: [{ bearerAuth: [] }],
+        parameters: [{ $ref: "#/components/parameters/HumanApprovalHeader" }],
         requestBody: {
           required: true,
           content: { "application/json": { schema: { $ref: "#/components/schemas/BackupPassword" } } },
@@ -194,6 +249,8 @@ function generateOpenAPISpec({ connectors = [] } = {}) {
         responses: {
           "200": { description: "Encrypted .lhq archive", content: { "application/vnd.lintaya.backup+json": { schema: { type: "string", format: "binary" } } } },
           "422": { description: "Passphrase does not meet requirements", content: { "application/problem+json": { schema: { $ref: "#/components/schemas/ProblemDetails" } } } },
+          "403": { $ref: "#/components/responses/HumanApprovalForbidden" },
+          "503": { $ref: "#/components/responses/HumanApprovalUnavailable" },
         },
       },
     },
@@ -207,6 +264,7 @@ function generateOpenAPISpec({ connectors = [] } = {}) {
         parameters: [
           { name: "X-Lintaya-Backup-Password", in: "header", required: true, schema: { type: "string", format: "password" }, description: "Archive passphrase; never persisted." },
           { name: "X-Lintaya-Backup-Confirm", in: "header", required: true, schema: { type: "string", enum: ["RESTORE"] }, description: "Explicit destructive-operation confirmation." },
+          { $ref: "#/components/parameters/HumanApprovalHeader" },
         ],
         requestBody: {
           required: true,
@@ -216,6 +274,8 @@ function generateOpenAPISpec({ connectors = [] } = {}) {
           "200": { description: "Backup restored; restart required", content: { "application/json": { schema: { $ref: "#/components/schemas/BackupRestoreResult" } } } },
           "400": { description: "Missing confirmation or file", content: { "application/problem+json": { schema: { $ref: "#/components/schemas/ProblemDetails" } } } },
           "422": { description: "Bad passphrase, modified file, or invalid backup", content: { "application/problem+json": { schema: { $ref: "#/components/schemas/ProblemDetails" } } } },
+          "403": { $ref: "#/components/responses/HumanApprovalForbidden" },
+          "503": { $ref: "#/components/responses/HumanApprovalUnavailable" },
         },
       },
     },
@@ -796,6 +856,16 @@ function generateOpenAPISpec({ connectors = [] } = {}) {
           required: ["password"],
           properties: { password: { type: "string", format: "password", minLength: 12 } },
         },
+        HumanApprovalStatus: {
+          type: "object",
+          required: ["configured", "command"],
+          properties: { configured: { type: "boolean" }, command: { type: "string", example: "node server/set-approval-password.js" } },
+        },
+        HumanApprovalUnlock: {
+          type: "object",
+          required: ["password"],
+          properties: { password: { type: "string", format: "password", minLength: 12, maxLength: 1024 } },
+        },
         BackupRestoreResult: {
           type: "object",
           required: ["ok", "createdAt", "recoveryPoint", "vaultLocked", "restartRequired"],
@@ -872,9 +942,26 @@ function generateOpenAPISpec({ connectors = [] } = {}) {
           },
         },
       },
+      parameters: {
+        HumanApprovalHeader: {
+          name: "X-Lintaya-Approval",
+          in: "header",
+          required: true,
+          schema: { type: "string", pattern: "^[0-9a-f]{64}$" },
+          description: "Short-lived human approval session token; kept in page memory and never persisted.",
+        },
+      },
       responses: {
         Unauthorized: {
           description: "Missing or invalid Bearer token.",
+          content: { "application/problem+json": { schema: { $ref: "#/components/schemas/ProblemDetails" } } },
+        },
+        HumanApprovalForbidden: {
+          description: "Human approval is required or an agent-labelled request was refused.",
+          content: { "application/problem+json": { schema: { $ref: "#/components/schemas/ProblemDetails" } } },
+        },
+        HumanApprovalUnavailable: {
+          description: "The approval password is not configured or its file is invalid.",
           content: { "application/problem+json": { schema: { $ref: "#/components/schemas/ProblemDetails" } } },
         },
       },

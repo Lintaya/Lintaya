@@ -91,6 +91,9 @@ function loadConfig(env = process.env, options = {}) {
       reposPath: env.LINTAYA_REPOS_DB_PATH || path.join(serverDir, "repos.db"),
       disableSeeds: env.LINTAYA_DISABLE_SEEDS === "1",
     },
+    approval: {
+      file: env.LINTAYA_APPROVAL_FILE || path.join(serverDir, ".lintaya-approval"),
+    },
     vault: {
       mode: vaultMode,
       idleMs: integer(env, "VAULT_IDLE_MS", 15 * 60 * 1000, {

@@ -67,7 +67,7 @@ que aparezca en **Logs → Conectores** como cualquier otra escritura. Las
 acciones destructivas (como `delete-document` de Outline y `delete-issue` de
 Plane) primero devuelven `pending-approval`. Solo se ejecutan cuando una persona
 local revisa la solicitud exacta en **Approval Center**; un agente no puede
-aprobar su propia solicitud.
+aprobar su propia solicitud, porque hace falta una contraseña que solo tienes tú.
 
 ## Crear Boards, Blocks y Dashboards
 

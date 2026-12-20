@@ -368,6 +368,12 @@ trail as destructive connector actions. Their effects remain distinct: local
 `write` proposals dispatch `runWriteTool()`, while approved `destructive`
 connector actions dispatch the Action Registry executor.
 
+Approving, and exporting or restoring a backup, require a human approval session
+in addition to the API token. The session comes from a password set in the
+server's terminal, lasts 15 minutes, and exists only in server and page memory.
+A missing X-Actor header is never proof of a human: such requests are recorded as
+`unverified:local`. Rejecting a request needs no session.
+
 The CLI can store multiple local profiles for individual Lintaya servers. A
 future Team service is a separate deployment and authorization boundary: it
 must not copy a teammate's database, connector credentials, or local filesystem

@@ -1,7 +1,7 @@
 // Approval Center — SEC-003's small, dedicated human-control surface.
 // It deliberately renders only data returned by the redacted approval API;
 // raw action input and connector secrets never enter this view.
-const { useState, useEffect, useCallback } = React;
+const { useState, useEffect, useCallback, useRef } = React;
 const apt = (key, fallback, vars) => window.I18N?.t(key, fallback, vars) || fallback || key;
 
 function ApprovalCenterView() {
@@ -35,7 +35,9 @@ function ApprovalCenterView() {
   async function resolve(id, decision) {
     setBusyId(id); setError(""); setNotice("");
     try {
-      const result = await window.HQ_API.request(`/api/approvals/${encodeURIComponent(id)}/${decision}`, { method: "POST", body: {} });
+      const result = decision === "approve"
+        ? await window.HQ_API.approve(id)
+        : await window.HQ_API.request(`/api/approvals/${encodeURIComponent(id)}/${decision}`, { method: "POST", body: {} });
       const status = result.approval?.status || (decision === "approve" ? "succeeded" : "rejected");
       setNotice(decision === "approve" ? window.I18N.t("ui.approvals.executed", "Action executed: {0}.", { 0: status }) : window.I18N.t("ui.approvals.rejected", "Request rejected."));
       await load();
@@ -43,6 +45,7 @@ function ApprovalCenterView() {
       // waiting for its next background poll after a human resolution.
       window.dispatchEvent(new Event("hq:approvals-changed"));
     } catch (err) {
+      if (err.code === "APPROVAL_CANCELLED") return;
       setError(err.message || window.I18N.t("ui.approvals.resolveFailed", "Could not resolve the request."));
     } finally { setBusyId(""); }
   }
@@ -111,7 +114,7 @@ function ApprovalCenterView() {
                 <span style={{ display: "inline-block", marginTop: 5, color: badgeFg, background: badgeBg, borderRadius: 999, padding: "2px 7px", fontSize: 10, fontWeight: 700 }}>{badgeText}</span>
               </div>
               <strong style={{ fontWeight: 600 }}>{isAssistant ? window.I18N.t("settings.pane.ai", "AI Assistant") : approval.connectionId}</strong>
-              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--muted-fg)" }}>{approval.requester}</span>
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--muted-fg)" }}>{approval.requester === "unverified:local" ? apt("approvals.notIdentified", "Not identified") : approval.requester}</span>
               <span style={{ color: "var(--muted-fg)", fontSize: 11.5 }}>{new Date(approval.expiresAt).toLocaleString()}</span>
               <div style={{ display: "flex", justifyContent: "flex-end", gap: 6 }}>
                 <button type="button" disabled={busy} onClick={() => resolve(approval.id, "reject")} style={{ height: 28, padding: "0 10px", border: "1px solid var(--border)", borderRadius: 5, background: "white", cursor: busy ? "wait" : "pointer", font: "inherit", fontSize: 11.5 }}>{window.I18N.t("ui.approvals.reject", "Reject")}</button>
@@ -130,4 +133,114 @@ function ApprovalCenterView() {
   );
 }
 
+function HumanApprovalDialog() {
+  const [open, setOpen] = useState(false);
+  const [password, setPassword] = useState("");
+  const [status, setStatus] = useState(null);
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const inputRef = useRef(null);
+  const requestRef = useRef(null);
+  const previousFocusRef = useRef(null);
+  const t = (key, fallback, vars) => window.I18N?.t(key, fallback, vars) || fallback;
+
+  const errorText = (error, fallback) => {
+    if (error.code === "APPROVAL_PASSWORD_INCORRECT") return t("approvals.dialog.incorrect", "Incorrect approval password.");
+    if (error.code === "APPROVAL_PASSWORD_THROTTLED") return t("approvals.dialog.throttled", "Too many attempts. Try again in {seconds} seconds.", { seconds: error.details?.retryAfterSeconds || 60 });
+    if (error.code === "APPROVAL_PASSWORD_FILE_INVALID") return t("approvals.dialog.fileInvalid", "The approval password file is damaged. Set the password again with {command}.", { command: "node server/set-approval-password.js" });
+    return error.message || fallback;
+  };
+
+  const close = useCallback((error = null) => {
+    const request = requestRef.current;
+    requestRef.current = null;
+    setOpen(false);
+    setPassword("");
+    if (error) request?.reject(error); else request?.resolve(true);
+    window.setTimeout(() => previousFocusRef.current?.focus?.(), 0);
+  }, []);
+
+  const openDialog = useCallback(() => new Promise((resolve, reject) => {
+    previousFocusRef.current = document.activeElement;
+    requestRef.current = { resolve, reject };
+    setMessage("");
+    setStatus(null);
+    setOpen(true);
+  }), []);
+
+  useEffect(() => {
+    window.__openHumanApprovalDialog = openDialog;
+    return () => {
+      if (window.__openHumanApprovalDialog === openDialog) delete window.__openHumanApprovalDialog;
+    };
+  }, [openDialog]);
+
+  const loadStatus = useCallback(async () => {
+    try {
+      setStatus(await window.HQ_API.getApprovalStatus());
+      setMessage("");
+    } catch (error) {
+      setMessage(errorText(error, t("approvals.dialog.statusFailed", "Could not read human approval status.")));
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    loadStatus();
+    window.setTimeout(() => inputRef.current?.focus(), 0);
+    const onKey = event => {
+      if (event.key !== "Escape") return;
+      // Captured first, so Escape does not also close whatever is underneath.
+      event.stopPropagation();
+      close(Object.assign(new Error("Approval cancelled."), { code: "APPROVAL_CANCELLED" }));
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [open, close, loadStatus]);
+
+  async function submit(event) {
+    event.preventDefault();
+    if (busy || !password) return;
+    const value = password;
+    setPassword("");
+    setBusy(true);
+    try {
+      await window.HQ_API.unlockApproval(value);
+      close();
+    } catch (error) {
+      if (error.code === "APPROVAL_PASSWORD_NOT_CONFIGURED") await loadStatus();
+      else setMessage(errorText(error, t("approvals.dialog.unlockFailed", "Could not unlock human approval.")));
+      window.setTimeout(() => inputRef.current?.focus(), 0);
+    } finally { setBusy(false); }
+  }
+
+  if (!open) return null;
+  return (
+    <div style={{ position: "fixed", inset: 0, zIndex: 1300, display: "grid", placeItems: "center", padding: 20, background: "rgba(15,23,42,.48)" }}>
+      <div role="dialog" aria-modal="true" aria-labelledby="human-approval-title" style={{ width: "min(430px, 100%)", border: "1px solid var(--border)", borderRadius: 10, background: "var(--surface)", boxShadow: "0 18px 50px -18px rgba(0,0,0,.5)", padding: 20 }}>
+        <h2 id="human-approval-title" style={{ margin: 0, fontSize: 17, fontWeight: 650 }}>{t("approvals.dialog.title", "Human approval required")}</h2>
+        <p style={{ margin: "8px 0 16px", color: "var(--muted-fg)", fontSize: 12.5 }}>{t("approvals.dialog.help", "Approving actions and exporting or restoring backups need the approval password. It stays valid for 15 minutes in this tab.")}</p>
+        {status && !status.configured ? (
+          <div style={{ padding: 12, borderRadius: 7, background: "var(--muted)", fontSize: 12.5 }}>
+            <div>{t("approvals.dialog.notConfigured", "No approval password is configured on this server.")}</div>
+            <code style={{ display: "block", marginTop: 8, overflowWrap: "anywhere" }}>{status.command}</code>
+          </div>
+        ) : (
+          <form onSubmit={submit}>
+            <label htmlFor="human-approval-password" style={{ display: "block", marginBottom: 5, fontSize: 11, fontWeight: 650, color: "var(--muted-fg)", textTransform: "uppercase", letterSpacing: .3 }}>{t("approvals.dialog.password", "Approval password")}</label>
+            <input ref={inputRef} id="human-approval-password" type="password" autoComplete="off" value={password} onChange={event => setPassword(event.target.value)} style={{ width: "100%", height: 36, padding: "0 9px", border: "1px solid var(--border)", borderRadius: 6, font: "inherit" }} />
+            <button type="submit" disabled={busy || !password} style={{ width: "100%", height: 36, marginTop: 10, cursor: busy || !password ? "default" : "pointer", opacity: busy || !password ? .6 : 1, border: 0, borderRadius: 6, background: "var(--accent)", color: "white", font: "inherit", fontWeight: 650 }}>{t("approvals.dialog.unlock", "Unlock and continue")}</button>
+          </form>
+        )}
+        {message && <div role="alert" style={{ marginTop: 10, color: "var(--err)", fontSize: 12 }}>{message}</div>}
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 14 }}>
+          {status && !status.configured && <button type="button" onClick={loadStatus} style={{ height: 32, padding: "0 11px", border: "1px solid var(--border)", borderRadius: 6, background: "transparent", color: "var(--fg)", font: "inherit" }}>{t("approvals.dialog.retry", "Retry")}</button>}
+          <button type="button" onClick={() => close(Object.assign(new Error("Approval cancelled."), { code: "APPROVAL_CANCELLED" }))} style={{ height: 32, padding: "0 11px", border: "1px solid var(--border)", borderRadius: 6, background: "transparent", color: "var(--fg)", font: "inherit" }}>{t("approvals.dialog.cancel", "Cancel")}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 window.ApprovalCenterView = ApprovalCenterView;
+window.HumanApprovalDialog = HumanApprovalDialog;

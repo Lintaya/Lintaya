@@ -64,6 +64,9 @@ configuration, and repository settings. The backup password must have at least
 12 characters and is never stored by Lintaya. The master password and the
 Bitwarden session are not exported.
 
+Exporting and restoring also ask for the approval password, which you set in the
+server's terminal. See [SETUP.md](../../../SETUP.md).
+
 Restoring replaces the current data. Before restoring, Lintaya creates an
 encrypted recovery point on the server and locks the vault. Type `RESTORE` to
 confirm the irreversible replacement, then restart Lintaya after a successful

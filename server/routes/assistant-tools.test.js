@@ -1,14 +1,25 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 const Database = require("better-sqlite3");
 const { createApp, requireAuth } = require("../app");
 const { MAIN_MIGRATIONS, migrate } = require("../core/database");
 const { sendAppError } = require("../core/errors");
 const { createApprovalStore } = require("../core/services/approval-store");
+const { createHumanApproval, writeApprovalPassword } = require("../core/services/human-approval");
 const assistantTools = require("../core/assistant-tools");
 const { registerApprovalRoutes } = require("./approvals");
 const { registerAssistantToolRoutes } = require("./assistant-tools");
 const { request } = require("./test-http-harness");
+
+const approvalDir = fs.mkdtempSync(path.join(os.tmpdir(), "lintaya-assistant-routes-"));
+const approvalFile = path.join(approvalDir, "approval.json");
+const approvalPassword = "correct approval password";
+writeApprovalPassword(approvalFile, approvalPassword);
+const humanApproval = createHumanApproval({ file: approvalFile });
+test.after(() => fs.rmSync(approvalDir, { recursive: true, force: true }));
 
 function setup() {
   const db = new Database(":memory:");
@@ -20,9 +31,9 @@ function setup() {
   const kvGetByPrefix = (prefix) => Object.fromEntries([...kv].filter(([k]) => k.startsWith(prefix)));
   const app = createApp({ token: "test-token" });
   const executeAction = async () => { throw new Error("connector executor must not run for Builder tools"); };
-  registerApprovalRoutes({ app, requireAuth, approvalStore, executeAction, runWriteTool: assistantTools.runWriteTool, kvGet, kvSet, sendAppError });
+  registerApprovalRoutes({ app, requireAuth, approvalStore, executeAction, runWriteTool: assistantTools.runWriteTool, kvGet, kvSet, humanApproval, sendAppError });
   registerAssistantToolRoutes({ app, requireAuth, approvalStore, assistantTools, kvGet, kvGetByPrefix, sendAppError });
-  return { app, db, kv, headers: { authorization: "Bearer test-token" } };
+  return { app, db, kv, headers: { authorization: "Bearer test-token" }, humanApproval };
 }
 
 test("lists every Builder tool with its kind and schema", async () => {
@@ -61,7 +72,8 @@ test("an agent's write tool waits for a human and runs only after approval", asy
   const byAgent = await request(env.app, "POST", `/api/approvals/${approval.id}/approve`, { headers: { ...env.headers, "x-actor": "mcp" }, body: {} });
   assert.equal(byAgent.status, 403, "the agent cannot approve its own proposal");
 
-  const approved = await request(env.app, "POST", `/api/approvals/${approval.id}/approve`, { headers: env.headers, body: {} });
+  const session = await env.humanApproval.unlock(approvalPassword);
+  const approved = await request(env.app, "POST", `/api/approvals/${approval.id}/approve`, { headers: { ...env.headers, "x-lintaya-approval": session.token }, body: {} });
   assert.equal(approved.status, 200);
   assert.equal(approved.json().approval.status, "succeeded");
   const boards = env.kv.get("module-pages");

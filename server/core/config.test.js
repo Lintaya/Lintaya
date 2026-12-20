@@ -14,6 +14,7 @@ test("loadConfig returns safe development defaults", () => {
   assert.equal(config.database.mainPath, path.join(serverDir, "personal-hq.db"));
   assert.equal(config.database.reposPath, path.join(serverDir, "repos.db"));
   assert.equal(config.database.disableSeeds, false);
+  assert.equal(config.approval.file, path.join(serverDir, ".lintaya-approval"));
   assert.equal(config.vault.mode, "bitwarden");
   assert.equal(config.vault.masterPassword, "");
   assert.equal(config.secretStore.mode, "legacy");
@@ -52,6 +53,7 @@ test("loadConfig centralizes explicit runtime values", () => {
     LITELLM_BASE_URL: " http://localhost:4000/ ",
     LINTAYA_SECRET_STORE: "local",
     LINTAYA_SECRET_KEY: "a sufficiently long local key",
+    LINTAYA_APPROVAL_FILE: "approval-file.json",
   }, { requireToken: true });
 
   assert.equal(config.http.token, "test-token");
@@ -65,6 +67,7 @@ test("loadConfig centralizes explicit runtime values", () => {
   assert.equal(config.ai.litellmBaseUrl, "http://localhost:4000/");
   assert.equal(config.secretStore.mode, "local");
   assert.equal(config.secretStore.key, "a sufficiently long local key");
+  assert.equal(config.approval.file, "approval-file.json");
 });
 
 test("loadConfig accepts the bitwarden secret store mode", () => {

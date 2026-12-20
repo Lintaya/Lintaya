@@ -63,6 +63,27 @@ Authorization: Bearer <LINTAYA_TOKEN>.
 Do not commit start-dev.js, personal-hq.db, vault exports, backup files, tokens,
 or private keys.
 
+## Set the approval password
+
+Approving an action and exporting or restoring a backup need an approval
+password, separate from the API token that agents and the CLI also hold. Until
+you set it, those operations are refused. From the repository root, in your own
+terminal:
+
+```powershell
+node server/set-approval-password.js
+```
+
+The command asks for at least 12 characters and stores only a salted hash in
+server/.lintaya-approval, which Git ignores. Run it again to change the
+password. Set LINTAYA_APPROVAL_FILE, for both the command and the server, to
+keep the file elsewhere. The app asks for the password when it is needed and
+remembers it for 15 minutes in that tab.
+
+Do not give this password to an agent. It protects against an agent that only
+has the API token; one that can write files or run commands as your user on the
+server could replace the file.
+
 ## Configure connector secrets
 
 Connector configuration uses LINTAYA_SECRET_STORE. Keep secrets outside the
@@ -100,7 +121,8 @@ start-dev.js. Never place those values in source control or a public issue.
 ## Back up and move a local instance
 
 Use **Settings → Backups** to create an encrypted .lhq backup and restore it on
-the destination server. The backup can contain Lintaya data and configured
+the destination server. Each server has its own approval password, which is not
+part of the backup. The backup can contain Lintaya data and configured
 connector values, so transfer it only through a trusted encrypted channel and
 keep its password separately.
 

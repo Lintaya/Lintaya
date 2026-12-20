@@ -20,6 +20,7 @@ const forbiddenPaths = [
   /^server\/vault-seed\.js$/i,
   /^server\/start-dev\.js$/i,
   /^server\/\.lintaya-token$/i,
+  /^server\/\.lintaya-approval(?:\.[^/]+)?$/i,
   /^bitwarden\/settings\.env$/i,
   /\.(?:pem|p12|pfx|key)$/i,
   /(?:^|\/)(?:id_rsa|id_ed25519)$/i,

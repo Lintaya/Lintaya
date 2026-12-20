@@ -378,6 +378,13 @@ independiente que las acciones destructivas de conectores. Los efectos siguen
 separados: propuestas locales `write` ejecutan `runWriteTool()`, mientras que
 acciones `destructive` aprobadas ejecutan el Action Registry.
 
+Aprobar, y exportar o restaurar un respaldo, requieren una sesión de aprobación
+humana además del token de API. La sesión se obtiene con una contraseña definida
+en la terminal del servidor, dura 15 minutos y solo existe en la memoria del
+servidor y de la página. La ausencia del encabezado X-Actor nunca prueba que haya
+una persona: esas solicitudes se registran como `unverified:local`. Rechazar una
+solicitud no requiere sesión.
+
 El CLI puede guardar múltiples perfiles locales para servidores Lintaya
 individuales. Un servicio Team futuro es un límite independiente de despliegue y
 autorización: no debe copiar base de datos, credenciales de conectores ni estado

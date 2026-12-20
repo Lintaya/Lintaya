@@ -2,13 +2,14 @@
 // remains the only place that may consume an approved destructive action.
 const { AppError } = require("../core/errors");
 
-function humanApprover(req) {
-  // Agents identify themselves with X-Actor. They may request work, but this
-  // local-first initial version intentionally refuses agent-labelled requests
-  // at the resolution endpoints. A future Team/RBAC identity replaces the
-  // stable local-human principal; it must preserve this separation.
+function humanApprover(req, humanApproval) {
+  // Rejecting is safe without a session; record proof when one is present.
   if (req.get("X-Actor")) throw AppError.forbidden("approval-requires-human");
-  return "human:local";
+  try {
+    return humanApproval?.verify(req.get("X-Lintaya-Approval")) ? "human:local" : "unverified:local";
+  } catch {
+    return "unverified:local";
+  }
 }
 
 // Assistant write-tool proposals (create_board, create_content_block,
@@ -21,8 +22,8 @@ function humanApprover(req) {
 // on it.
 const ASSISTANT_CONNECTOR_TYPE_ID = "assistant";
 
-function registerApprovalRoutes({ app, requireAuth, approvalStore, executeAction, runWriteTool, kvGet, kvSet, sendAppError }) {
-  for (const [name, dep] of Object.entries({ app, requireAuth, approvalStore, executeAction, sendAppError })) {
+function registerApprovalRoutes({ app, requireAuth, approvalStore, executeAction, runWriteTool, kvGet, kvSet, humanApproval, sendAppError }) {
+  for (const [name, dep] of Object.entries({ app, requireAuth, approvalStore, executeAction, humanApproval, sendAppError })) {
     if (!dep) throw new TypeError(`registerApprovalRoutes requires ${name}`);
   }
 
@@ -43,14 +44,16 @@ function registerApprovalRoutes({ app, requireAuth, approvalStore, executeAction
 
   app.post("/api/approvals/:approvalId/reject", requireAuth, (req, res) => {
     try {
-      const { approval } = approvalStore.resolve(req.params.approvalId, "reject", humanApprover(req));
+      const { approval } = approvalStore.resolve(req.params.approvalId, "reject", humanApprover(req, humanApproval));
       res.json({ ok: true, approval });
     } catch (err) { sendAppError(res, err, req); }
   });
 
-  app.post("/api/approvals/:approvalId/approve", requireAuth, async (req, res) => {
+  // A missing X-Actor header is not proof of a human; the session middleware
+  // is deliberately before lookup and execution.
+  app.post("/api/approvals/:approvalId/approve", requireAuth, humanApproval.requireHuman({ sendAppError }), async (req, res) => {
     try {
-      const { row } = approvalStore.resolve(req.params.approvalId, "approve", humanApprover(req));
+      const { row } = approvalStore.resolve(req.params.approvalId, "approve", "human:local");
 
       if (row.connector_type_id === ASSISTANT_CONNECTOR_TYPE_ID) {
         if (!runWriteTool) throw AppError.unavailable("assistant-tools-unavailable");

@@ -66,6 +66,10 @@ de conectores y los ajustes de repositorios. La contraseña debe tener al menos
 12 caracteres y Lintaya nunca la guarda. La contraseña maestra y la sesión de
 Bitwarden no se exportan.
 
+Exportar y restaurar también piden la contraseña de aprobación, que defines en la
+terminal del servidor. Consulta
+[SETUP.es.md](../../../SETUP.es.md).
+
 Restaurar reemplaza los datos actuales. Antes de restaurar, Lintaya crea un
 punto de recuperación cifrado en el servidor y bloquea el vault. Escribe
 `RESTAURAR` para confirmar el reemplazo irreversible y reinicia Lintaya después

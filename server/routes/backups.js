@@ -9,8 +9,8 @@ function exportFilename() {
 // duration of the request and is never saved in SQLite, a log, or an audit
 // entry.  The import body uses a dedicated media type so Express's JSON parser
 // never attempts to interpret the encrypted payload.
-function registerBackupRoutes({ app, requireAuth, auditActivity, backupService, vault, AppError, sendAppError }) {
-  app.post("/api/backups/export", requireAuth, auditActivity({ provider: "backups", action: "Exportar backup cifrado" }), async (req, res) => {
+function registerBackupRoutes({ app, requireAuth, humanApproval, auditActivity, backupService, vault, AppError, sendAppError }) {
+  app.post("/api/backups/export", requireAuth, humanApproval.requireHuman({ sendAppError }), auditActivity({ provider: "backups", action: "Exportar backup cifrado" }), async (req, res) => {
     try {
       const archive = await backupService.exportArchive(req.body?.password);
       res.locals.auditMessage = "Exportó un backup cifrado";
@@ -28,6 +28,7 @@ function registerBackupRoutes({ app, requireAuth, auditActivity, backupService, 
   app.post(
     "/api/backups/import",
     requireAuth,
+    humanApproval.requireHuman({ sendAppError }),
     express.raw({ type: ["application/vnd.lintaya.backup+json", "application/octet-stream"], limit: "50mb" }),
     auditActivity({ provider: "backups", action: "Restaurar backup cifrado" }),
     async (req, res) => {

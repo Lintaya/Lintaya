@@ -63,7 +63,8 @@ Every action-backed tool calls
 up in **Logs → Conectores** like any other write. Destructive actions (such as
 Outline's `delete-document` and Plane's `delete-issue`) return
 `pending-approval` first. They run only after a local human reviews the exact
-request in **Approval Center**; agents cannot approve their own requests.
+request in **Approval Center**; agents cannot approve their own
+requests, because approving needs a password that only you have.
 
 ## Building Boards, Blocks and Dashboards
 

@@ -1426,6 +1426,7 @@ function App() {
         onNavigate={(r) => { setRoute(r); setCmdOpen(false); }} />
 
       {/* AI Assistant — launcher solo cuando está cerrado */}
+      {window.HumanApprovalDialog && <window.HumanApprovalDialog />}
       {!chatOpen && <AILauncher onClick={() => setChatOpen(true)} isMobile={isMobile} />}
       <AIChat open={chatOpen} onClose={() => setChatOpen(false)} isMobile={isMobile} onOpenSettings={() => setRoute("settings")} />
 

@@ -281,20 +281,20 @@ function AIChat({ open, onClose, isMobile, onOpenSettings }) {
   const confirmToolProposal = async () => {
     if (!toolProposal) return;
     setToolBusy(true);
+    let approvalCancelled = false;
     try {
-      const resp = await window.HQ_API.request(`/api/approvals/${encodeURIComponent(toolProposal.approvalId)}/approve`, {
-        method: "POST",
-      });
+      const resp = await window.HQ_API.approve(toolProposal.approvalId);
       const created = resp?.result?.result;
       const title = created?.title ? ` "${created.title}"` : "";
       setMessages(m => [...m, { role: "assistant", content: `✅ Creado${title}.` }]);
       const changeEvents = HQ_CHANGE_EVENTS[toolProposal.name] || [];
       changeEvents.forEach(changeEvent => window.dispatchEvent(new CustomEvent(changeEvent)));
     } catch (e) {
+      if (e.code === "APPROVAL_CANCELLED") { approvalCancelled = true; return; }
       setMessages(m => [...m, { role: "assistant", content: window.I18N.t("ui.assistant.createFailed", "⚠️ Could not create: {0}", { 0: e.message || e }) }]);
     } finally {
       setToolBusy(false);
-      setToolProposal(null);
+      if (!approvalCancelled) setToolProposal(null);
     }
   };
 

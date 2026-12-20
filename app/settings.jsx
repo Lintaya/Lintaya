@@ -856,7 +856,7 @@ function BackupPane() {
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       setExportPassword("");
       window.dispatchEvent(new CustomEvent("toast", { detail: { msg: st("settings.backup.downloaded", "Encrypted backup downloaded"), kind: "ok" } }));
-    } catch (e) { setErr(e.message || st("settings.backup.exportError", "Could not export the backup.")); }
+    } catch (e) { if (e.code !== "APPROVAL_CANCELLED") setErr(e.message || st("settings.backup.exportError", "Could not export the backup.")); }
     finally { setBusy(""); }
   };
 
@@ -871,7 +871,7 @@ function BackupPane() {
       setFile(null); setImportPassword(""); setConfirmation("");
       if (fileInput.current) fileInput.current.value = "";
       window.dispatchEvent(new CustomEvent("toast", { detail: { msg: st("settings.backup.restored", "Backup restored. Recovery point: {point}. Restart Lintaya.", { point: result.recoveryPoint }), kind: "ok" } }));
-    } catch (e) { setErr(e.message || st("settings.backup.importError", "Could not restore the backup.")); }
+    } catch (e) { if (e.code !== "APPROVAL_CANCELLED") setErr(e.message || st("settings.backup.importError", "Could not restore the backup.")); }
     finally { setBusy(""); }
   };
 

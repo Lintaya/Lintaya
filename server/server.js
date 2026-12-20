@@ -83,6 +83,7 @@ const { registerApprovalRoutes } = require("./routes/approvals");
 const { createActionRegistry, publicActionShape } = require("./core/actions/registry");
 const { createActionExecutor } = require("./core/actions/execute");
 const { createApprovalStore } = require("./core/services/approval-store");
+const { createHumanApproval } = require("./core/services/human-approval");
 const { registerAllActions } = require("./core/actions/bootstrap");
 const { createConnectorTypeResolver } = require("./core/connector-types");
 const { createConnectorLog } = require("./core/services/connector-log");
@@ -91,6 +92,7 @@ const { createBackupService } = require("./core/services/backup");
 const { createSecretStore, configureDefaultSecretStore } = require("./core/services/secret-store");
 const { getConnectorConfig } = require("./core/services/connector-store");
 const { registerBackupRoutes } = require("./routes/backups");
+const { registerHumanApprovalRoutes } = require("./routes/human-approval");
 
 const log = createLogger({ component: "server" });
 const SSH_ALGS = SSH_ALGORITHMS;
@@ -1319,6 +1321,7 @@ registerAllActions(actionRegistry, {
   },
 });
 const approvalStore = createApprovalStore({ db });
+const humanApproval = createHumanApproval({ file: config.approval.file });
 const executeAction = createActionExecutor({
   registry: actionRegistry, kvGet, kvSet, connectorLog, resolveConnectorType, approvalStore,
 });
@@ -1341,7 +1344,8 @@ registerConnectorsRoutes({
 registerActionsRoutes({
   app, requireAuth, registry: actionRegistry, publicActionShape, executeAction, resolveConnectorType, sendAppError,
 });
-registerApprovalRoutes({ app, requireAuth, approvalStore, executeAction, runWriteTool, kvGet, kvSet, sendAppError });
+registerHumanApprovalRoutes({ app, requireAuth, humanApproval, sendAppError });
+registerApprovalRoutes({ app, requireAuth, approvalStore, executeAction, runWriteTool, kvGet, kvSet, humanApproval, sendAppError });
 // Builder tools for external agents (MCP, CLI): reads run, writes wait in the Approval Center.
 registerAssistantToolRoutes({ app, requireAuth, approvalStore, assistantTools, kvGet, kvGetByPrefix, sendAppError });
 // Live feed of what an external agent is doing, shown beside its transcript.
@@ -1365,7 +1369,7 @@ const backupService = createBackupService({
   backupDir: path.join(config.serverDir, "backups"),
 });
 registerBackupRoutes({
-  app, requireAuth, auditActivity, backupService, vault, AppError, sendAppError,
+  app, requireAuth, humanApproval, auditActivity, backupService, vault, AppError, sendAppError,
 });
 
 // ── Outline connector ──────────────────────────────────────────────────────────
