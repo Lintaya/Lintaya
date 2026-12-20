@@ -4463,10 +4463,12 @@ function ImportConnectionsModal({ onClose, onImported }) {
   const t = window.I18N.t;
   const [file, setFile] = useState(null);
   const [parsed, setParsed] = useState(null);
+  const [preview, setPreview] = useState(null);
   const [parseError, setParseError] = useState("");
   const [results, setResults] = useState(null);
   const [busy, setBusy] = useState(false);
   const fileInput = useRef(null);
+  const selectionRef = useRef(0);
 
   useEffect(() => {
     const onKey = (event) => { if (event.key === "Escape") onClose(); };
@@ -4475,23 +4477,55 @@ function ImportConnectionsModal({ onClose, onImported }) {
   }, [onClose]);
 
   const pickFile = (f) => {
-    setFile(f); setParsed(null); setParseError(""); setResults(null);
+    const selection = ++selectionRef.current;
+    setFile(f); setParsed(null); setPreview(null); setParseError(""); setResults(null);
     if (!f) return;
     f.text().then(text => {
+      if (selection !== selectionRef.current) return;
       let data;
       try { data = JSON.parse(text); } catch { return setParseError(t("connectors.import.invalidJson")); }
       if (data?.format !== "lintaya-connections-export" || !Array.isArray(data.connections)) {
         return setParseError(t("connectors.import.notLintayaExport"));
       }
       setParsed(data.connections);
-    }).catch(() => setParseError(t("connectors.import.readFailed")));
+      return window.HQ_API.request("/api/connectors/import/preview", { method: "POST", body: { connections: data.connections } })
+        .then(({ results: r }) => {
+          if (selection !== selectionRef.current) return;
+          if (!Array.isArray(r)) throw new Error(t("connectors.import.failed"));
+          setPreview(r);
+        })
+        .catch(e => {
+          if (selection !== selectionRef.current) return;
+          setPreview(null);
+          setParseError(e.message || t("connectors.import.failed"));
+        });
+    }).catch(() => {
+      if (selection === selectionRef.current) setParseError(t("connectors.import.readFailed"));
+    });
+  };
+
+  const importErrorText = (error) => {
+    if (error === "endpoint-change-requires-credential") return t("connectors.import.endpointChangeRequiresCredential");
+    if (error === "invalid-url") return t("connectors.import.invalidUrl");
+    return error;
+  };
+
+  const displayImportValue = (value) => {
+    if (value === null || value === undefined || value === "") return "—";
+    if (typeof value === "object") return JSON.stringify(value);
+    return String(value);
   };
 
   const importNow = async () => {
-    if (!parsed?.length) return;
+    if (!parsed?.length || !preview?.some(r => r.ok)) return;
     setBusy(true);
     try {
-      const { results: r } = await window.HQ_API.request("/api/connectors/import", { method: "POST", body: { connections: parsed } });
+      const writable = parsed.filter((_, index) => preview[index]?.ok);
+      const { results: imported } = await window.HQ_API.request("/api/connectors/import", { method: "POST", body: { connections: writable } });
+      let importedIndex = 0;
+      const r = preview.map(item => item.ok
+        ? { ...item, ...(imported?.[importedIndex++] || { ok: false, error: "import-failed" }) }
+        : item);
       setResults(r);
       const ok = r.filter(x => x.ok).length;
       if (ok) {
@@ -4511,17 +4545,27 @@ function ImportConnectionsModal({ onClose, onImported }) {
           <button type="button" onClick={() => fileInput.current?.click()} style={{ height: 32, padding: "0 12px", border: "1px solid var(--border)", background: "white", borderRadius: 6, fontSize: 12.5, fontFamily: "inherit", cursor: "pointer" }}>
             {file ? file.name : t("connectors.import.selectFile")}
           </button>
-          <input ref={fileInput} type="file" accept=".json,application/json" style={{ display: "none" }} onChange={e => pickFile(e.target.files?.[0] || null)} />
+          <input ref={fileInput} type="file" accept=".json,application/json" style={{ display: "none" }} onChange={e => { const selected = e.target.files?.[0] || null; e.target.value = ""; pickFile(selected); }} />
 
           {parseError && <div role="alert" style={{ marginTop: 12, fontSize: 11.5, color: "var(--err)" }}>{parseError}</div>}
 
-          {parsed && !results && (
+          {preview && !results && (
             <div style={{ marginTop: 14, display: "flex", flexDirection: "column", gap: 2 }}>
-              <div style={{ fontSize: 11.5, color: "var(--muted-fg)", marginBottom: 4 }}>{t("connectors.import.filesCount", "", { count: parsed.length })}</div>
-              {parsed.map((c, i) => (
+              <div style={{ fontSize: 11.5, color: "var(--muted-fg)", marginBottom: 4 }}>{t("connectors.import.filesCount", "", { count: preview.length })}</div>
+              {preview.map((entry, i) => (
                 <div key={i} style={{ fontSize: 13, padding: "4px 6px" }}>
-                  <span style={{ fontWeight: 500 }}>{c.displayName || c.connectorTypeId}</span>{" "}
-                  <span style={{ fontSize: 11, color: "var(--muted-fg)", fontFamily: "var(--font-mono)" }}>{c.connectionId}</span>
+                  <div>
+                    <span style={{ fontWeight: 500 }}>{entry.displayName || entry.connectionId || "?"}</span>{" "}
+                    <span style={{ fontSize: 11, color: "var(--muted-fg)", fontFamily: "var(--font-mono)" }}>{entry.connectionId}</span>
+                  </div>
+                  {entry.endpoints?.map(endpoint => (
+                    <div key={endpoint.field} style={{ fontFamily: "var(--font-mono)", overflowWrap: "anywhere", whiteSpace: "pre-wrap", marginTop: 2 }}>
+                      {endpoint.field}: {endpoint.changed
+                        ? `${displayImportValue(endpoint.current)} → ${displayImportValue(endpoint.next)}`
+                        : displayImportValue(endpoint.next)}
+                    </div>
+                  ))}
+                  {!entry.ok && <div style={{ color: "var(--err)", marginTop: 2 }}>{importErrorText(entry.error)}</div>}
                 </div>
               ))}
             </div>
@@ -4530,10 +4574,20 @@ function ImportConnectionsModal({ onClose, onImported }) {
           {results && (
             <div style={{ marginTop: 14, display: "flex", flexDirection: "column", gap: 4 }}>
               {results.map((r, i) => (
-                <div key={i} style={{ fontSize: 12.5, display: "flex", alignItems: "center", gap: 8 }}>
-                  <span style={{ color: r.ok ? "var(--ok, #16a34a)" : "var(--err)" }}>{r.ok ? "✓" : "✗"}</span>
-                  <span style={{ fontFamily: "var(--font-mono)" }}>{r.connectionId || "?"}</span>
-                  {!r.ok && <span style={{ color: "var(--muted-fg)" }}>— {r.error}</span>}
+                <div key={i} style={{ fontSize: 12.5, padding: "4px 0" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <span style={{ color: r.ok ? "var(--ok, #16a34a)" : "var(--err)" }}>{r.ok ? "✓" : "✗"}</span>
+                    <span style={{ fontWeight: 500 }}>{r.displayName || r.connectionId || "?"}</span>
+                    <span style={{ fontFamily: "var(--font-mono)" }}>{r.connectionId || "?"}</span>
+                  </div>
+                  {r.endpoints?.map(endpoint => (
+                    <div key={endpoint.field} style={{ fontFamily: "var(--font-mono)", overflowWrap: "anywhere", whiteSpace: "pre-wrap", margin: "2px 0 0 24px" }}>
+                      {endpoint.field}: {endpoint.changed
+                        ? `${displayImportValue(endpoint.current)} → ${displayImportValue(endpoint.next)}`
+                        : displayImportValue(endpoint.next)}
+                    </div>
+                  ))}
+                  {!r.ok && <div style={{ color: "var(--err)", marginLeft: 24, marginTop: 2 }}>{importErrorText(r.error)}</div>}
                 </div>
               ))}
             </div>
@@ -4544,7 +4598,7 @@ function ImportConnectionsModal({ onClose, onImported }) {
             {results ? t("connectors.import.close") : t("connectors.cancel")}
           </button>
           {!results && (
-            <button onClick={importNow} disabled={busy || !parsed?.length} style={{ height: 32, padding: "0 12px", border: "1px solid var(--accent)", background: "var(--accent)", color: "white", borderRadius: 6, fontSize: 12.5, fontFamily: "inherit", cursor: busy || !parsed?.length ? "default" : "pointer", fontWeight: 600, opacity: busy || !parsed?.length ? .6 : 1 }}>
+            <button onClick={importNow} disabled={busy || !preview?.some(r => r.ok)} style={{ height: 32, padding: "0 12px", border: "1px solid var(--accent)", background: "var(--accent)", color: "white", borderRadius: 6, fontSize: 12.5, fontFamily: "inherit", cursor: busy || !preview?.some(r => r.ok) ? "default" : "pointer", fontWeight: 600, opacity: busy || !preview?.some(r => r.ok) ? .6 : 1 }}>
               {busy ? t("connectors.import.importing") : t("connectors.import.importButton")}
             </button>
           )}

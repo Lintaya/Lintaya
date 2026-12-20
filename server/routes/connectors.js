@@ -14,6 +14,7 @@
 // connector package has been loaded.
 const fs = require("node:fs");
 const path = require("node:path");
+const { isDeepStrictEqual } = require("node:util");
 const { createConnectorStore } = require("../core/services/connector-store");
 // Same require pattern server/core/assistant-tools.js already uses to reach
 // this repo's one shared tree-layout module from server-side code.
@@ -756,6 +757,127 @@ function registerConnectorsRoutes({
     return { connectorTypeId, connectionId: id, displayName: manifest.displayName, config };
   }
 
+  function isEmptyConfigValue(value) {
+    return value === undefined || value === null || (typeof value === "string" && value.trim() === "");
+  }
+
+  function normalizeEndpointValue(value) {
+    if (typeof value !== "string") return value;
+    return value.trim().replace(/\/+$/, "");
+  }
+
+  function endpointValuesEqual(left, right) {
+    if (isEmptyConfigValue(left) && isEmptyConfigValue(right)) return true;
+    if (typeof left === "string" && typeof right === "string") {
+      return normalizeEndpointValue(left) === normalizeEndpointValue(right);
+    }
+    return isDeepStrictEqual(left, right);
+  }
+
+  function hasNonEmptyConfigValue(value) {
+    if (isEmptyConfigValue(value)) return false;
+    if (Array.isArray(value)) return value.length > 0;
+    if (value && typeof value === "object") return Object.keys(value).length > 0;
+    return true;
+  }
+
+  // External connectors may declare a plain `host`, so endpoint detection is
+  // intentionally broader than the schemas shipped in this repository.
+  function isEndpointField(field, definition, current, imported) {
+    return definition?.format === "uri"
+      || Array.isArray(definition?.enum)
+      || /url|uri|host|server|endpoint|domain|address|port|proxy|site|vip|region|tls|ssl|cert|verify|insecure/i.test(field)
+      || [current, imported].some((value) => Array.isArray(value) || (value && typeof value === "object") || (typeof value === "string" && value.includes("://")));
+  }
+
+  function endpointPreview(field, definition, currentConfig, importedConfig) {
+    // An empty value means the schema default on both sides, so re-importing
+    // a connection's own export never counts as a change.
+    const effective = (value) => (isEmptyConfigValue(value) ? definition.default : value);
+    const current = effective(currentConfig[field]);
+    const next = effective(importedConfig[field]);
+    return {
+      field,
+      current: current === undefined ? null : current,
+      next: next === undefined ? null : next,
+      changed: !endpointValuesEqual(current, next),
+    };
+  }
+
+  function planConnectionImport(entry) {
+    const connectionId = typeof entry?.connectionId === "string" ? entry.connectionId : null;
+    const manifest = getConnectorManifest(entry?.connectorTypeId);
+    const displayName = manifest?.displayName || null;
+    const failed = (result, endpoints = []) => ({ result, displayName, endpoints });
+    if (!connectionId || !entry?.connectorTypeId || typeof entry.config !== "object" || !entry.config || Array.isArray(entry.config)) {
+      return failed({ connectionId, ok: false, error: "invalid-entry" });
+    }
+    if (!manifest) {
+      return failed({ connectionId, ok: false, error: "unknown-connector-type" });
+    }
+    if (!connectionExists(connectionId)) {
+      return failed({ connectionId, ok: false, error: "connection-not-found — create it first (New connection, or Add another connection), then re-import" });
+    }
+    const actualType = resolveConnectorType(connectionId);
+    if (actualType !== entry.connectorTypeId) {
+      return failed({ connectionId, ok: false, error: "connector-type-mismatch" });
+    }
+    const schema = getConnectorConfigSchema(entry.connectorTypeId);
+    if (!schema?.properties || typeof schema.properties !== "object" || Array.isArray(schema.properties)) {
+      return failed({ connectionId, ok: false, error: "connector-schema-unavailable" });
+    }
+
+    const secretFields = secretFieldsOf(entry.connectorTypeId);
+    const importedFields = Object.fromEntries(
+      Object.entries(entry.config).filter(([key]) => Object.prototype.hasOwnProperty.call(schema.properties, key) && !secretFields.has(key)),
+    );
+    const store = createConnectorStore({ id: connectionId, kvGet, kvSet });
+    const existing = store.getConfig() || {};
+    const endpoints = Object.entries(importedFields)
+      .filter(([field, value]) => isEndpointField(field, schema.properties[field], existing[field], value))
+      .map(([field]) => endpointPreview(field, schema.properties[field], existing, importedFields));
+
+    for (const endpoint of endpoints) {
+      const definition = schema.properties[endpoint.field];
+      if (definition.format === "uri" && !isEmptyConfigValue(endpoint.next)) {
+        if (typeof endpoint.next !== "string") {
+          return failed({ connectionId, ok: false, error: "invalid-url" }, endpoints);
+        }
+        try {
+          const url = new URL(endpoint.next.trim());
+          if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error("unsupported protocol");
+        } catch {
+          return failed({ connectionId, ok: false, error: "invalid-url" }, endpoints);
+        }
+      }
+    }
+
+    const holdsCredential = Object.entries(existing).some(([key, value]) =>
+      hasNonEmptyConfigValue(value) && (secretFields.has(key) || !Object.prototype.hasOwnProperty.call(schema.properties, key)));
+    if (holdsCredential && endpoints.some((endpoint) => endpoint.changed)) {
+      return failed({ connectionId, ok: false, error: "endpoint-change-requires-credential" }, endpoints);
+    }
+
+    // Merge onto the existing full config, never a blind replace: in legacy
+    // secret-store mode the secrets live inline in this same blob, and
+    // setConfig() writes the object it's given wholesale.
+    return {
+      result: { connectionId, ok: true },
+      config: { ...existing, ...importedFields },
+      store,
+      endpoints,
+      displayName,
+    };
+  }
+
+  function previewImportResult(plan) {
+    return {
+      ...plan.result,
+      displayName: plan.displayName || null,
+      endpoints: plan.endpoints || [],
+    };
+  }
+
   // GET /api/connectors/export?ids=vcenter,ucsm — downloadable JSON, public
   // config only, for the given connection ids.
   app.get("/api/connectors/export", requireAuth, (req, res) => {
@@ -766,6 +888,14 @@ function registerConnectorsRoutes({
     res.json({ format: "lintaya-connections-export", version: 1, exportedAt: new Date().toISOString(), connections });
   });
 
+  app.post("/api/connectors/import/preview", requireAuth, (req, res) => {
+    const { connections } = req.body || {};
+    if (!Array.isArray(connections) || !connections.length) {
+      return sendAppError(res, AppError.badRequest("connections-required"), req);
+    }
+    res.json({ results: connections.map((entry) => previewImportResult(planConnectionImport(entry))) });
+  });
+
   // POST /api/connectors/import  body:{connections:[{connectorTypeId,connectionId,config}]}
   // Per-entry result, not all-or-nothing — one bad entry (unknown type,
   // connection that doesn't exist yet) shouldn't block the rest of the file.
@@ -774,34 +904,12 @@ function registerConnectorsRoutes({
     if (!Array.isArray(connections) || !connections.length) {
       return sendAppError(res, AppError.badRequest("connections-required"), req);
     }
+    // Plan and write one entry at a time, so a connection listed twice is
+    // checked and merged against what the earlier entry left.
     const results = connections.map((entry) => {
-      const connectionId = entry?.connectionId;
-      if (!connectionId || !entry?.connectorTypeId || typeof entry.config !== "object" || !entry.config) {
-        return { connectionId: connectionId || null, ok: false, error: "invalid-entry" };
-      }
-      if (!getConnectorManifest(entry.connectorTypeId)) {
-        return { connectionId, ok: false, error: "unknown-connector-type" };
-      }
-      if (!connectionExists(connectionId)) {
-        return { connectionId, ok: false, error: "connection-not-found — create it first (New connection, or Add another connection), then re-import" };
-      }
-      const actualType = resolveConnectorType(connectionId);
-      if (actualType !== entry.connectorTypeId) {
-        return { connectionId, ok: false, error: "connector-type-mismatch" };
-      }
-      // Merge onto the existing full config (never a blind replace): in
-      // legacy secret-store mode, secrets live inline in this same config
-      // blob, and setConfig() writes the object it's given wholesale — a
-      // bare `setConfig(importedFields)` would silently wipe them, since
-      // import never includes secret fields to begin with.
-      const secretFields = secretFieldsOf(entry.connectorTypeId);
-      const importedFields = Object.fromEntries(
-        Object.entries(entry.config).filter(([key]) => !secretFields.has(key)),
-      );
-      const store = createConnectorStore({ id: connectionId, kvGet, kvSet });
-      const existing = store.getConfig() || {};
-      store.setConfig({ ...existing, ...importedFields });
-      return { connectionId, ok: true };
+      const plan = planConnectionImport(entry);
+      if (plan.result.ok) plan.store.setConfig(plan.config);
+      return plan.result;
     });
     const okCount = results.filter((r) => r.ok).length;
     res.locals.auditMessage = `Importar conexiones (${okCount}/${results.length} ok)`;

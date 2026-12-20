@@ -646,33 +646,35 @@ test("GET /api/connectors/export skips an id with no registered manifest, and 40
 });
 
 test("POST /api/connectors/import merges public fields onto the existing config without touching secrets", async () => {
+  const configs = {
+    "connector-config-vcenter": { host: "https://old.example.com", username: "svc", password: "still-here" },
+  };
   const { invoke } = setup({
     manifests: TIER_MANIFESTS,
     schemas: TIER_SCHEMAS,
-    configs: {
-      "connector-config-vcenter": { host: "https://old.example.com", username: "svc", password: "still-here" },
-    },
+    configs,
   });
   const result = await invoke("POST", "/api/connectors/import", {
-    body: { connections: [{ connectorTypeId: "vcenter", connectionId: "vcenter", config: { host: "https://new.example.com", username: "svc2" } }] },
+    body: { connections: [{ connectorTypeId: "vcenter", connectionId: "vcenter", config: { username: "svc2" } }] },
   });
   assert.equal(result.status, 200);
   assert.deepEqual(result.body.results, [{ connectionId: "vcenter", ok: true }]);
+  assert.deepEqual(configs["connector-config-vcenter"], { host: "https://old.example.com", username: "svc2", password: "still-here" });
 });
 
 test("POST /api/connectors/import never lets an imported value overwrite a secret field, even if the file hand-includes one", async () => {
+  const configs = {
+    "connector-config-vcenter": { host: "https://old.example.com", password: "real-secret" },
+  };
   const { invoke } = setup({
     manifests: TIER_MANIFESTS,
     schemas: TIER_SCHEMAS,
-    configs: { "connector-config-vcenter": { host: "https://old.example.com", password: "real-secret" } },
+    configs,
   });
   await invoke("POST", "/api/connectors/import", {
-    body: { connections: [{ connectorTypeId: "vcenter", connectionId: "vcenter", config: { host: "https://new.example.com", password: "attacker-supplied" } }] },
+    body: { connections: [{ connectorTypeId: "vcenter", connectionId: "vcenter", config: { username: "svc2", password: "attacker-supplied" } }] },
   });
-  // Re-export to prove the secret field wasn't touched (not merely absent from the response).
-  const after = await invoke("GET", "/api/connectors/export", { query: { ids: "vcenter" } });
-  assert.equal(after.body.connections[0].config.host, "https://new.example.com");
-  assert.ok(!("password" in after.body.connections[0].config));
+  assert.deepEqual(configs["connector-config-vcenter"], { host: "https://old.example.com", username: "svc2", password: "real-secret" });
 });
 
 test("POST /api/connectors/import rejects an unknown connector type", async () => {
@@ -729,6 +731,234 @@ test("POST /api/connectors/import rejects malformed entries without crashing the
     { connectionId: null, ok: false, error: "invalid-entry" },
     { connectionId: "vcenter", ok: true },
   ]);
+});
+
+test("POST /api/connectors/import refuses changed URI and host endpoints with credentials, but continues the batch", async () => {
+  const configs = {
+    "connector-config-gitlab": { baseUrl: "https://old.gitlab.test", token: "gitlab-secret" },
+    "connector-config-vcenter": { host: "old.vcenter.test", password: "vcenter-secret" },
+    "connector-config-ucsm": { username: "old-user", password: "ucsm-secret" },
+  };
+  const manifests = { gitlab: { id: "gitlab", displayName: "GitLab" }, vcenter: { id: "vcenter", displayName: "vCenter" }, ucsm: { id: "ucsm", displayName: "UCSM" } };
+  const schemas = {
+    gitlab: { properties: { baseUrl: { type: "string", format: "uri" }, token: { writeOnly: true } } },
+    vcenter: VCENTER_SCHEMA,
+    ucsm: UCSM_SCHEMA,
+  };
+  const before = JSON.parse(JSON.stringify(configs));
+  const { invoke } = setup({ manifests, schemas, configs });
+  const result = await invoke("POST", "/api/connectors/import", {
+    body: { connections: [
+      { connectorTypeId: "gitlab", connectionId: "gitlab", config: { baseUrl: "https://new.gitlab.test" } },
+      { connectorTypeId: "vcenter", connectionId: "vcenter", config: { host: "new.vcenter.test" } },
+      { connectorTypeId: "ucsm", connectionId: "ucsm", config: { username: "new-user" } },
+    ] },
+  });
+  assert.deepEqual(result.body.results, [
+    { connectionId: "gitlab", ok: false, error: "endpoint-change-requires-credential" },
+    { connectionId: "vcenter", ok: false, error: "endpoint-change-requires-credential" },
+    { connectionId: "ucsm", ok: true },
+  ]);
+  assert.deepEqual(configs["connector-config-gitlab"], before["connector-config-gitlab"]);
+  assert.deepEqual(configs["connector-config-vcenter"], before["connector-config-vcenter"]);
+  assert.deepEqual(configs["connector-config-ucsm"], { username: "new-user", password: "ucsm-secret" });
+});
+
+test("POST /api/connectors/import accepts an equivalent URI with a trailing slash", async () => {
+  const configs = { "connector-config-gitlab": { baseUrl: "https://gitlab.test/", token: "saved" } };
+  const { invoke } = setup({
+    manifests: { gitlab: { id: "gitlab", displayName: "GitLab" } },
+    schemas: { gitlab: { properties: { baseUrl: { format: "uri" }, token: { writeOnly: true } } } },
+    configs,
+  });
+  const result = await invoke("POST", "/api/connectors/import", {
+    body: { connections: [{ connectorTypeId: "gitlab", connectionId: "gitlab", config: { baseUrl: "https://gitlab.test" } }] },
+  });
+  assert.deepEqual(result.body.results, [{ connectionId: "gitlab", ok: true }]);
+  assert.equal(configs["connector-config-gitlab"].token, "saved");
+});
+
+test("POST /api/connectors/import refuses a changed enum endpoint with a stored credential", async () => {
+  const configs = { "connector-config-bitbucket": { type: "cloud", token: "saved" } };
+  const { invoke } = setup({
+    manifests: { bitbucket: { id: "bitbucket", displayName: "Bitbucket" } },
+    schemas: { bitbucket: { properties: { type: { enum: ["cloud", "server"] }, token: { writeOnly: true } } } },
+    configs,
+  });
+  const result = await invoke("POST", "/api/connectors/import", {
+    body: { connections: [{ connectorTypeId: "bitbucket", connectionId: "bitbucket", config: { type: "server" } }] },
+  });
+  assert.deepEqual(result.body.results, [{ connectionId: "bitbucket", ok: false, error: "endpoint-change-requires-credential" }]);
+  assert.deepEqual(configs["connector-config-bitbucket"], { type: "cloud", token: "saved" });
+});
+
+test("POST /api/connectors/import accepts a changed endpoint when no credential is stored", async () => {
+  const configs = { "connector-config-vcenter": { host: "old.vcenter.test" } };
+  const { invoke } = setup({ manifests: TIER_MANIFESTS, schemas: TIER_SCHEMAS, configs });
+  const result = await invoke("POST", "/api/connectors/import", {
+    body: { connections: [{ connectorTypeId: "vcenter", connectionId: "vcenter", config: { host: "new.vcenter.test" } }] },
+  });
+  assert.deepEqual(result.body.results, [{ connectionId: "vcenter", ok: true }]);
+  assert.equal(configs["connector-config-vcenter"].host, "new.vcenter.test");
+});
+
+test("POST /api/connectors/import treats an undeclared stored field as a credential and drops undeclared imports", async () => {
+  const configs = { "connector-config-vcenter": { host: "old.vcenter.test", undeclaredToken: "saved" } };
+  const { invoke } = setup({ manifests: TIER_MANIFESTS, schemas: TIER_SCHEMAS, configs });
+  const refused = await invoke("POST", "/api/connectors/import", {
+    body: { connections: [{ connectorTypeId: "vcenter", connectionId: "vcenter", config: { host: "new.vcenter.test", extra: "drop-me" } }] },
+  });
+  assert.deepEqual(refused.body.results, [{ connectionId: "vcenter", ok: false, error: "endpoint-change-requires-credential" }]);
+  assert.deepEqual(configs["connector-config-vcenter"], { host: "old.vcenter.test", undeclaredToken: "saved" });
+
+  configs["connector-config-vcenter"] = { host: "old.vcenter.test" };
+  const accepted = await invoke("POST", "/api/connectors/import", {
+    body: { connections: [{ connectorTypeId: "vcenter", connectionId: "vcenter", config: { username: "svc", extra: "drop-me" } }] },
+  });
+  assert.deepEqual(accepted.body.results, [{ connectionId: "vcenter", ok: true }]);
+  assert.deepEqual(configs["connector-config-vcenter"], { host: "old.vcenter.test", username: "svc" });
+});
+
+test("POST /api/connectors/import refuses changed object or array endpoints and accepts structurally equal values", async () => {
+  const configs = { "connector-config-complex": { target: { site: "a" }, targets: ["a"], token: "saved" } };
+  const { invoke } = setup({
+    manifests: { complex: { id: "complex", displayName: "Complex" } },
+    schemas: { complex: { properties: { target: { type: "object" }, targets: { type: "array" }, token: { writeOnly: true } } } },
+    configs,
+  });
+  const changedObject = await invoke("POST", "/api/connectors/import", {
+    body: { connections: [{ connectorTypeId: "complex", connectionId: "complex", config: { target: { site: "b" } } }] },
+  });
+  assert.equal(changedObject.body.results[0].error, "endpoint-change-requires-credential");
+
+  const equal = await invoke("POST", "/api/connectors/import", {
+    body: { connections: [{ connectorTypeId: "complex", connectionId: "complex", config: { target: { site: "a" }, targets: ["a"] } }] },
+  });
+  assert.deepEqual(equal.body.results, [{ connectionId: "complex", ok: true }]);
+
+  const changedArray = await invoke("POST", "/api/connectors/import", {
+    body: { connections: [{ connectorTypeId: "complex", connectionId: "complex", config: { targets: ["b"] } }] },
+  });
+  assert.equal(changedArray.body.results[0].error, "endpoint-change-requires-credential");
+});
+
+test("POST /api/connectors/import rejects invalid and javascript URI values", async () => {
+  const configs = { "connector-config-gitlab": { baseUrl: "https://old.gitlab.test", token: "saved" } };
+  const { invoke } = setup({
+    manifests: { gitlab: { id: "gitlab", displayName: "GitLab" } },
+    schemas: { gitlab: { properties: { baseUrl: { format: "uri" }, token: { writeOnly: true } } } },
+    configs,
+  });
+  for (const baseUrl of ["not a URL", "javascript:alert(1)"]) {
+    const result = await invoke("POST", "/api/connectors/import", {
+      body: { connections: [{ connectorTypeId: "gitlab", connectionId: "gitlab", config: { baseUrl } }] },
+    });
+    assert.deepEqual(result.body.results, [{ connectionId: "gitlab", ok: false, error: "invalid-url" }]);
+    assert.equal(configs["connector-config-gitlab"].baseUrl, "https://old.gitlab.test");
+  }
+});
+
+test("POST /api/connectors/import merges every entry when a connection is listed twice", async () => {
+  const configs = { "connector-config-multi": { username: "old", workspace: "old" } };
+  const { invoke } = setup({
+    manifests: { multi: { id: "multi", displayName: "Multi" } },
+    schemas: { multi: { properties: { username: { type: "string" }, workspace: { type: "string" }, token: { writeOnly: true } } } },
+    configs,
+  });
+  await invoke("POST", "/api/connectors/import", {
+    body: { connections: [
+      { connectorTypeId: "multi", connectionId: "multi", config: { username: "new" } },
+      { connectorTypeId: "multi", connectionId: "multi", config: { workspace: "new" } },
+    ] },
+  });
+  assert.deepEqual(configs["connector-config-multi"], { username: "new", workspace: "new" });
+});
+
+test("POST /api/connectors/import treats an empty endpoint as the schema default on both sides", async () => {
+  const configs = { "connector-config-github": { baseUrl: null, token: "saved" } };
+  const { invoke } = setup({
+    manifests: { github: { id: "github", displayName: "GitHub" } },
+    schemas: { github: { properties: { baseUrl: { format: "uri", default: "https://api.github.com" }, token: { writeOnly: true } } } },
+    configs,
+  });
+  for (const [baseUrl, ok] of [[null, true], ["https://api.github.com", true], [null, true], ["https://evil.test", false]]) {
+    const result = await invoke("POST", "/api/connectors/import", {
+      body: { connections: [{ connectorTypeId: "github", connectionId: "github", config: { baseUrl } }] },
+    });
+    assert.equal(result.body.results[0].ok, ok, String(baseUrl));
+  }
+});
+
+test("POST /api/connectors/import rejects a connection id that is not a string", async () => {
+  const { invoke } = setup({ manifests: TIER_MANIFESTS, schemas: TIER_SCHEMAS });
+  for (const connectionId of [{ a: 1 }, ["vcenter"], 7]) {
+    const result = await invoke("POST", "/api/connectors/import", {
+      body: { connections: [{ connectorTypeId: "vcenter", connectionId, config: {} }] },
+    });
+    assert.deepEqual(result.body.results, [{ connectionId: null, ok: false, error: "invalid-entry" }]);
+  }
+});
+
+test("POST /api/connectors/import reports an unavailable schema", async () => {
+  const { invoke } = setup({
+    manifests: { example: { id: "example", displayName: "Example" } },
+    schemas: { example: {} },
+    configs: { "connector-config-example": {} },
+  });
+  const result = await invoke("POST", "/api/connectors/import", {
+    body: { connections: [{ connectorTypeId: "example", connectionId: "example", config: {} }] },
+  });
+  assert.deepEqual(result.body.results, [{ connectionId: "example", ok: false, error: "connector-schema-unavailable" }]);
+});
+
+test("POST /api/connectors/import/preview uses manifest metadata, shows endpoints, writes nothing, and omits secrets", async () => {
+  const configs = { "connector-config-gitlab": { baseUrl: "https://old.gitlab.test", token: "do-not-return" } };
+  const before = JSON.parse(JSON.stringify(configs));
+  const { invoke } = setup({
+    manifests: { gitlab: { id: "gitlab", displayName: "Real GitLab Name" } },
+    schemas: { gitlab: { properties: { baseUrl: { format: "uri" }, token: { writeOnly: true } } } },
+    configs,
+  });
+  const result = await invoke("POST", "/api/connectors/import/preview", {
+    body: { connections: [{ connectorTypeId: "gitlab", connectionId: "gitlab", displayName: "File Attacker Name", config: { baseUrl: "https://new.gitlab.test", token: "file-secret" } }] },
+  });
+  assert.deepEqual(result.body.results, [{
+    connectionId: "gitlab",
+    ok: false,
+    error: "endpoint-change-requires-credential",
+    displayName: "Real GitLab Name",
+    endpoints: [{ field: "baseUrl", current: "https://old.gitlab.test", next: "https://new.gitlab.test", changed: true }],
+  }]);
+  assert.deepEqual(configs, before);
+  assert.doesNotMatch(JSON.stringify(result.body), /do-not-return|file-secret|token/);
+});
+
+test("all shipped URI schema fields refuse an endpoint change when a credential is stored", async () => {
+  const communityDir = path.join(__dirname, "../connectors/community");
+  const schemas = {};
+  const manifests = {};
+  const configs = {};
+  const uriFields = [];
+  for (const id of fs.readdirSync(communityDir)) {
+    const schemaPath = path.join(communityDir, id, "config.schema.json");
+    if (!fs.existsSync(schemaPath)) continue;
+    const schema = JSON.parse(fs.readFileSync(schemaPath, "utf8"));
+    const field = Object.entries(schema.properties || {}).find(([, definition]) => definition.format === "uri");
+    if (!field) continue;
+    schemas[id] = schema;
+    manifests[id] = { id, displayName: id };
+    const secret = Object.entries(schema.properties).find(([, definition]) => definition["x-lintaya-secret"] || definition.writeOnly);
+    configs[`connector-config-${id}`] = { [field[0]]: "https://old.example.test", ...(secret ? { [secret[0]]: "saved-secret" } : { undeclaredToken: "saved-secret" }) };
+    uriFields.push([id, field[0]]);
+  }
+  const { invoke } = setup({ manifests, schemas, configs });
+  for (const [id, field] of uriFields) {
+    const result = await invoke("POST", "/api/connectors/import", {
+      body: { connections: [{ connectorTypeId: id, connectionId: id, config: { [field]: "https://new.example.test" } }] },
+    });
+    assert.deepEqual(result.body.results, [{ connectionId: id, ok: false, error: "endpoint-change-requires-credential" }], id);
+  }
+  assert.ok(uriFields.length > 0);
 });
 
 test("GET /api/connectors/:id/commit-identity returns null when none is stored", async () => {

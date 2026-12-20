@@ -27,6 +27,9 @@ Semantic Versioning, beginning with prereleases before the first stable release.
 - Plane actions and routes refuse ids that are not plain identifiers. A crafted
   issue id could turn an approved "delete issue" into the deletion of the whole
   project.
+- Importing connections can no longer send a saved credential to another server.
+  A file that changes the address of a connection with a saved credential is
+  refused, and the dialog now shows each destination before importing.
 - A first deploy no longer comes up holding a credential that is published in
   this repository. The app used to hand itself the token `dev-token` on
   `http://localhost:3000` and write it over whatever was in storage, so that
