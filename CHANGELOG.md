@@ -24,6 +24,9 @@ Semantic Versioning, beginning with prereleases before the first stable release.
 - GitHub actions accept only a plain `owner/name` as their project. A crafted
   value could turn a write action, such as opening a pull request, into a merge
   that skipped the Approval Center.
+- Plane actions and routes refuse ids that are not plain identifiers. A crafted
+  issue id could turn an approved "delete issue" into the deletion of the whole
+  project.
 - A first deploy no longer comes up holding a credential that is published in
   this repository. The app used to hand itself the token `dev-token` on
   `http://localhost:3000` and write it over whatever was in storage, so that

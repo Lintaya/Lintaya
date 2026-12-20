@@ -2,6 +2,8 @@ const { requestJson } = require("../../sdk");
 
 const DEFAULT_BASE_URL = "https://api.plane.so";
 const DEFAULT_TIMEOUT_MS = 10000;
+const PLANE_ID_PATTERN = "^[A-Za-z0-9_-]+$";
+const PLANE_ID_RE = new RegExp(PLANE_ID_PATTERN);
 
 // Plane's own API prefix. The connector always adds it, so a base URL that
 // already carries it would double up once the SDK concatenates instead of
@@ -75,8 +77,15 @@ function workspacePath(workspace, suffix = "") {
   return `${API_PREFIX}/workspaces/${workspace}/${String(suffix).replace(/^\/+/, "")}`;
 }
 
+function planeIdSegment(value) {
+  const match = typeof value === "string" ? value.match(PLANE_ID_RE) : null;
+  if (match?.[0] === value) return value;
+  throw new Error("Invalid Plane id");
+}
+
 function projectPath(workspace, projectId, suffix = "") {
-  return workspacePath(workspace, `projects/${projectId}/${String(suffix).replace(/^\/+/, "")}`);
+  // The id picks the endpoint, so an unchecked one could turn an approved issue deletion into a project deletion.
+  return workspacePath(workspace, `projects/${planeIdSegment(projectId)}/${String(suffix).replace(/^\/+/, "")}`);
 }
 
 function normalizePlaneMember(member) {
@@ -256,8 +265,10 @@ module.exports = {
   normalizePlaneIssue,
   normalizePlaneMember,
   normalizePlaneModule,
+  planeIdSegment,
   planeList,
   planeRequest,
+  PLANE_ID_PATTERN,
   projectPath,
   syncPlane,
   workspacePath,

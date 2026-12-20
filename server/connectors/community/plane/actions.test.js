@@ -13,14 +13,14 @@ function makeKv(seed = {}) {
   };
 }
 
-function setup({ seed = {}, request } = {}) {
+function setup({ seed = {}, request, approvalStore } = {}) {
   const registry = createActionRegistry();
   registerPlaneActions({ registry, request });
   const { kvGet, kvSet } = makeKv(seed);
   const logs = [];
   const connectorLog = (id, level, msg, meta) => logs.push({ id, level, msg, meta });
   const resolveConnectorType = (id) => (id.startsWith("plane") ? "plane" : id);
-  const executeAction = createActionExecutor({ registry, kvGet, kvSet, connectorLog, resolveConnectorType });
+  const executeAction = createActionExecutor({ registry, kvGet, kvSet, connectorLog, resolveConnectorType, approvalStore });
   return { executeAction, kvGet, kvSet, logs, registry };
 }
 
@@ -167,6 +167,68 @@ test("plane.delete-issue requires both the project and issue ids", async () => {
     executeAction({ connectionId: "plane", actionId: "delete-issue", input: { projectId: "proj-1" } }),
     (err) => err instanceof AppError && err.status === 400 && err.message === "invalid-input",
   );
+});
+
+test("plane action ids reject path-steering values before request or approval", async () => {
+  const invalidIds = ["..", ".", "../x", "a/b", "a\\b", "p1/?x=", "p1?x=1", "p1#x", "p1%2F..", " p1", "p1\n"];
+  const cases = [
+    { actionId: "create-issue", field: "projectId", input: (id) => ({ projectId: id, name: "New issue" }) },
+    { actionId: "delete-issue", field: "projectId", input: (id) => ({ projectId: id, issueId: "issue-1" }) },
+    { actionId: "delete-issue", field: "issueId", input: (id) => ({ projectId: "p1", issueId: id }) },
+  ];
+
+  for (const { actionId, field, input } of cases) {
+    for (const id of invalidIds) {
+      let requestCalls = 0;
+      let approvalRequests = 0;
+      const { executeAction } = setup({
+        seed: { "connector-config-plane": { baseUrl: "https://plane.example", apiKey: "k", workspace: "ws" } },
+        request: async () => { requestCalls += 1; return {}; },
+        approvalStore: { request: () => { approvalRequests += 1; return { id: "apr-1" }; } },
+      });
+      await assert.rejects(
+        executeAction({ connectionId: "plane", actionId, input: input(id) }),
+        (error) => error.status === 400,
+        `${actionId} should reject invalid ${field}`,
+      );
+      assert.equal(requestCalls, 0, `${actionId} must not call Plane for invalid ${field}`);
+      assert.equal(approvalRequests, 0, `${actionId} must not store approval for invalid ${field}`);
+    }
+  }
+});
+
+test("plane delete accepts p1 and UUID ids, with the approved UUID delete using the exact path", async () => {
+  const uuid = "550e8400-e29b-41d4-a716-446655440000";
+  let approvalRequests = 0;
+  const seen = [];
+  const approvalStore = {
+    request: (request) => { approvalRequests += 1; return { id: "apr-1", request }; },
+    consume() {},
+    finish() {},
+  };
+  const { executeAction } = setup({
+    seed: { "connector-config-plane": { baseUrl: "https://plane.example", apiKey: "k", workspace: "ws" } },
+    request: async (baseUrl, apiKey, path, method) => { seen.push({ baseUrl, apiKey, path, method }); return {}; },
+    approvalStore,
+  });
+
+  const pending = await executeAction({
+    connectionId: "plane", actionId: "delete-issue", input: { projectId: "p1", issueId: "issue-1" },
+  });
+  assert.equal(pending.pending, true);
+  assert.equal(approvalRequests, 1);
+
+  const approved = await executeAction({
+    connectionId: "plane", actionId: "delete-issue", approvalId: "apr-1",
+    input: { projectId: uuid, issueId: uuid },
+  });
+  assert.equal(approved.result.ok, true);
+  assert.deepEqual(seen, [{
+    baseUrl: "https://plane.example",
+    apiKey: "k",
+    path: `/api/v1/workspaces/ws/projects/${uuid}/issues/${uuid}/`,
+    method: "DELETE",
+  }]);
 });
 
 test("registerPlaneActions registers cached reads, writes, and the destructive delete", () => {

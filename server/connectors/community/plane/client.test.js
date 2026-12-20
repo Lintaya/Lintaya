@@ -9,8 +9,10 @@ const {
   normalizePlaneIssue,
   normalizePlaneMember,
   normalizePlaneModule,
+  planeIdSegment,
   planeList,
   planeRequest,
+  PLANE_ID_PATTERN,
   projectPath,
   syncPlane,
   workspacePath,
@@ -52,6 +54,17 @@ test("path builders join without doubling slashes", () => {
   assert.equal(workspacePath("acme", "projects/"), "/api/v1/workspaces/acme/projects/");
   assert.equal(workspacePath("acme", "/projects/"), "/api/v1/workspaces/acme/projects/");
   assert.equal(projectPath("acme", "p1", "states/"), "/api/v1/workspaces/acme/projects/p1/states/");
+});
+
+test("Plane id segments reject values that can steer the provider path", () => {
+  assert.equal(PLANE_ID_PATTERN, "^[A-Za-z0-9_-]+$");
+  const invalidIds = ["..", ".", "../x", "a/b", "a\\b", "p1/?x=", "p1?x=1", "p1#x", "p1%2F..", " p1", "p1\n"];
+  for (const id of invalidIds) {
+    assert.throws(() => planeIdSegment(id), (error) => error instanceof Error && !error.message.includes(id));
+    assert.throws(() => projectPath("acme", id), (error) => error instanceof Error && !error.message.includes(id));
+  }
+  assert.equal(planeIdSegment("p1"), "p1");
+  assert.equal(planeIdSegment("550e8400-e29b-41d4-a716-446655440000"), "550e8400-e29b-41d4-a716-446655440000");
 });
 
 test("a member's display name falls back through the available fields", () => {
@@ -126,6 +139,16 @@ test("sync survives a project it cannot read, and a missing /users/me", async ()
   assert.equal(result.projects.length, 2);
   assert.equal(result.projects[1].issueCount, 0, "the denied project reports no issues");
   assert.equal(result.issues.length, 1);
+});
+
+test("sync survives a project whose id cannot build a path", async () => {
+  const request = async (baseUrl, apiKey, path) => {
+    if (path.endsWith("/projects/")) return [{ id: "..", name: "Odd", identifier: "NO" }, { id: "ok", name: "Fine", identifier: "OK" }];
+    if (path.endsWith("/issues/?per_page=100")) return { results: [{ id: "i1", name: "One", sequence_id: 1 }] };
+    return [];
+  };
+  const result = await syncPlane({ baseUrl: "https://plane.example", apiKey: "k", workspace: "acme" }, { request });
+  assert.deepEqual(result.projects.map((project) => project.issueCount), [0, 1]);
 });
 
 const ISSUES = [

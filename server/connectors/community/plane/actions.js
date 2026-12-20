@@ -14,7 +14,9 @@
 // - `delete-issue` is `destructive`. It uses the exact same provider path as
 //   the historic DELETE route, but the executor persists an approval before
 //   this handler can make a remote call.
-const { filterPlaneIssues, planeRequest, projectPath } = require("./client");
+const { filterPlaneIssues, planeIdSegment, planeRequest, projectPath, PLANE_ID_PATTERN } = require("./client");
+
+const PLANE_ID_SCHEMA = { type: "string", minLength: 1, pattern: PLANE_ID_PATTERN };
 
 const LIST_ISSUES_INPUT_SCHEMA = {
   type: "object",
@@ -65,7 +67,7 @@ const CREATE_ISSUE_INPUT_SCHEMA = {
   additionalProperties: false,
   required: ["projectId", "name"],
   properties: {
-    projectId: { type: "string", minLength: 1 },
+    projectId: PLANE_ID_SCHEMA,
     name: { type: "string", minLength: 1 },
     description: { type: "string" },
     priority: { type: "string", enum: ["urgent", "high", "medium", "low", "none"] },
@@ -88,8 +90,8 @@ const DELETE_ISSUE_INPUT_SCHEMA = {
   additionalProperties: false,
   required: ["projectId", "issueId"],
   properties: {
-    projectId: { type: "string", minLength: 1 },
-    issueId: { type: "string", minLength: 1 },
+    projectId: PLANE_ID_SCHEMA,
+    issueId: PLANE_ID_SCHEMA,
   },
 };
 
@@ -152,7 +154,7 @@ function registerPlaneActions({ registry, request = planeRequest }) {
       await request(
         cfg.baseUrl,
         cfg.apiKey,
-        projectPath(cfg.workspace, input.projectId, `issues/${input.issueId}/`),
+        projectPath(cfg.workspace, input.projectId, `issues/${planeIdSegment(input.issueId)}/`),
         "DELETE",
       );
       return { ok: true };

@@ -3,6 +3,7 @@ const {
   DEFAULT_BASE_URL,
   filterPlaneIssues,
   normalizePlaneBaseUrl,
+  planeIdSegment,
   planeList,
   planeRequest,
   projectPath,
@@ -62,6 +63,14 @@ function registerPlaneRoutes(options) {
     return guardAsyncRoute(async (req, res) => {
       const cfg = store.getConfig();
       if (!cfg) return res.status(400).json({ error: "not-configured" });
+      for (const key of ["projectId", "issueId", "moduleId"]) {
+        if (req.params?.[key] === undefined) continue;
+        try {
+          planeIdSegment(req.params[key]);
+        } catch {
+          return res.status(400).json({ error: "invalid-id" });
+        }
+      }
       try {
         return await handler(req, res, cfg, (path, method, body) =>
           request(cfg.baseUrl, cfg.apiKey, path, method, body));
@@ -180,7 +189,7 @@ function registerPlaneRoutes(options) {
 
   app.get(`/api/connectors/${id}/issues/:projectId/:issueId`, requireAuth, withConfig("Ver issue",
     async (req, res, cfg, call) => {
-      const data = await call(projectPath(cfg.workspace, req.params.projectId, `issues/${req.params.issueId}/?expand=state`));
+      const data = await call(projectPath(cfg.workspace, req.params.projectId, `issues/${planeIdSegment(req.params.issueId)}/?expand=state`));
       return res.json(data);
     },
   ));
@@ -190,7 +199,7 @@ function registerPlaneRoutes(options) {
       const { comment } = req.body || {};
       if (!comment) return res.status(400).json({ error: "comment-required" });
       const created = await call(
-        projectPath(cfg.workspace, req.params.projectId, `issues/${req.params.issueId}/comments/`),
+        projectPath(cfg.workspace, req.params.projectId, `issues/${planeIdSegment(req.params.issueId)}/comments/`),
         "POST",
         { comment_html: comment },
       );
@@ -207,7 +216,7 @@ function registerPlaneRoutes(options) {
       const states = planeList(await call(projectPath(cfg.workspace, projectId, "states/")));
       const done = states.find((state) => state.group === "completed");
       if (!done) return res.status(400).json({ error: "no-completed-state-found" });
-      await call(projectPath(cfg.workspace, projectId, `issues/${issueId}/`), "PATCH", { state: done.id });
+      await call(projectPath(cfg.workspace, projectId, `issues/${planeIdSegment(issueId)}/`), "PATCH", { state: done.id });
       log("ok", `Issue cerrado · ${issueId} → ${done.name}`);
       return res.json({ ok: true, state: done.name });
     },
@@ -221,7 +230,7 @@ function registerPlaneRoutes(options) {
       const states = planeList(await call(projectPath(cfg.workspace, projectId, "states/")));
       const started = states.find((state) => state.group === "started");
       if (!started) return res.status(400).json({ error: "no-started-state-found" });
-      await call(projectPath(cfg.workspace, projectId, `issues/${issueId}/`), "PATCH", { state: started.id });
+      await call(projectPath(cfg.workspace, projectId, `issues/${planeIdSegment(issueId)}/`), "PATCH", { state: started.id });
       log("ok", `Issue iniciado · ${issueId} → ${started.name}`);
       return res.json({ ok: true, state: started.name });
     },
@@ -329,7 +338,7 @@ function registerPlaneRoutes(options) {
       const { issueIds } = req.body || {};
       if (!Array.isArray(issueIds) || !issueIds.length) return res.status(400).json({ error: "issueIds-required" });
       const created = await call(
-        projectPath(cfg.workspace, projectId, `modules/${moduleId}/module-issues/`),
+        projectPath(cfg.workspace, projectId, `modules/${planeIdSegment(moduleId)}/module-issues/`),
         "POST",
         { issues: issueIds },
       );
@@ -343,7 +352,7 @@ function registerPlaneRoutes(options) {
       const { projectId, moduleId } = req.params;
       const body = req.body || {};
       if (!Object.keys(body).length) return res.status(400).json({ error: "no-fields" });
-      const updated = await call(projectPath(cfg.workspace, projectId, `modules/${moduleId}/`), "PATCH", body);
+      const updated = await call(projectPath(cfg.workspace, projectId, `modules/${planeIdSegment(moduleId)}/`), "PATCH", body);
       log("ok", `Módulo editado · ${moduleId} · campos: ${Object.keys(body).join(", ")}`);
       return res.json({ ok: true, id: updated?.id ?? null, name: updated?.name ?? null });
     },
@@ -368,7 +377,7 @@ function registerPlaneRoutes(options) {
       const { projectId, issueId } = req.params;
       const body = req.body || {};
       if (!Object.keys(body).length) return res.status(400).json({ error: "no-fields" });
-      const updated = await call(projectPath(cfg.workspace, projectId, `issues/${issueId}/`), "PATCH", body);
+      const updated = await call(projectPath(cfg.workspace, projectId, `issues/${planeIdSegment(issueId)}/`), "PATCH", body);
       log("ok", `Issue editado · ${issueId} · campos: ${Object.keys(body).join(", ")}`);
       return res.json({
         ok: true,

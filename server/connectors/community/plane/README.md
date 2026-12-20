@@ -135,6 +135,9 @@ the historic `DELETE /issues/:projectId/:issueId` route delegates to that same
 action for compatibility. Both return `202` with `pending-approval` and make no
 Plane request until a local human approves the exact request in Approval Center.
 
+Plane ids are restricted to letters, digits, `-` and `_`; anything else is
+refused with `400` before an approval is stored or Plane is called.
+
 The manifest continues to describe provider capabilities as strings. Effects
 belong to the versioned Action Registry, where they are validated, audited and
 covered by the approval gate. Closing or patching an issue remains a `write`

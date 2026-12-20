@@ -200,6 +200,34 @@ test("legacy issue deletion delegates to the canonical destructive action and ne
   assert.equal(harness.calls.length, 0, "the compatibility route must not call the provider directly");
 });
 
+test("withConfig rejects every invalid route id before calling Plane", async () => {
+  const cases = [
+    ["GET", "/api/connectors/plane/issues/:projectId/:issueId", {}, { projectId: "p1", issueId: "i1" }],
+    ["POST", "/api/connectors/plane/issues/:projectId/:issueId/comment", { comment: "Looks good" }, { projectId: "p1", issueId: "i1" }],
+    ["POST", "/api/connectors/plane/issues/:projectId/:issueId/close", {}, { projectId: "p1", issueId: "i1" }],
+    ["POST", "/api/connectors/plane/issues/:projectId/:issueId/start", {}, { projectId: "p1", issueId: "i1" }],
+    ["PATCH", "/api/connectors/plane/projects/:projectId", { description: "Updated" }, { projectId: "p1" }],
+    ["POST", "/api/connectors/plane/projects/:projectId/members", { memberId: "u1" }, { projectId: "p1" }],
+    ["POST", "/api/connectors/plane/projects/:projectId/modules", { name: "Planning" }, { projectId: "p1" }],
+    ["POST", "/api/connectors/plane/projects/:projectId/modules/:moduleId/issues", { issueIds: ["i1"] }, { projectId: "p1", moduleId: "m1" }],
+    ["PATCH", "/api/connectors/plane/projects/:projectId/modules/:moduleId", { name: "Planning" }, { projectId: "p1", moduleId: "m1" }],
+    ["POST", "/api/connectors/plane/issues/:projectId", { name: "New issue" }, { projectId: "p1" }],
+    ["PATCH", "/api/connectors/plane/issues/:projectId/:issueId", { name: "Renamed" }, { projectId: "p1", issueId: "i1" }],
+  ];
+
+  const harness = createHarness();
+  harness.values.set("connector-config-plane", CFG);
+  for (const [method, path, body, params] of cases) {
+    for (const id of Object.keys(params)) {
+      const invalidParams = { ...params, [id]: ".." };
+      const response = await harness.invoke(method, path, { body, params: invalidParams });
+      assert.equal(response.status, 400, `${method} ${path} should reject ${id}`);
+      assert.deepEqual(response.body, { error: "invalid-id" });
+    }
+  }
+  assert.equal(harness.calls.length, 0, "invalid route ids must not call Plane");
+});
+
 test("legacy issue deletion fails closed when Approval Center is unavailable", async () => {
   const harness = createHarness();
   harness.values.set("connector-config-plane", CFG);
