@@ -105,8 +105,18 @@ function registerSshRoutes({
   });
 
   app.post("/api/ssh/session", requireAuth, async (req, res) => {
-    let { ip, username = "root", port = 22, vaultItemId, password: directPassword, cols = 120, rows = 30, vmId, execCommand, jump } = req.body || {};
+    const body = req.body || {};
+    let { ip, username = "root", port = 22, vaultItemId, password: directPassword, cols = 120, rows = 30, vmId, containerId, jump } = body;
     if (!ip) return sendAppError(res, AppError.badRequest("ip required"), req);
+    if (containerId !== undefined && (typeof containerId !== "string" || !/^[a-f0-9]{12,64}$/i.test(containerId))) {
+      return sendAppError(res, AppError.badRequest("containerId is invalid."), req);
+    }
+    if (Object.prototype.hasOwnProperty.call(body, "execCommand")) {
+      return sendAppError(res, AppError.badRequest("execCommand is no longer accepted; send containerId instead."), req);
+    }
+    const containerCommand = containerId === undefined
+      ? null
+      : `docker exec -it ${containerId} sh 2>/dev/null || docker exec -it ${containerId} bash`;
 
     if (!directPassword && !vaultItemId && vmId) {
       const mapped = (kvGet("vm-vault-map")?.value || {})[vmId];
@@ -197,7 +207,7 @@ function registerSshRoutes({
       if (error) return emitError(id, entry, error.message);
       entry.stream = stream;
       entry.status = "connected";
-      if (execCommand) setTimeout(() => { try { stream.write(execCommand + "\n"); } catch {} }, 1000);
+      if (containerCommand) setTimeout(() => { try { stream.write(containerCommand + "\n"); } catch {} }, 1000);
       broadcast(entry, { type: "status", msg: "connected" });
       const forward = (data) => {
         appendReplay(entry, data);

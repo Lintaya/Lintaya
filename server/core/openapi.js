@@ -537,7 +537,8 @@ function generateOpenAPISpec({ connectors = [] } = {}) {
                   host: { type: "string" },
                   port: { type: "number" },
                   username: { type: "string" },
-                  password: { type: "string" }
+                  password: { type: "string" },
+                  containerId: { type: "string", pattern: "^[a-fA-F0-9]{12,64}$" }
                 }
               }
             }

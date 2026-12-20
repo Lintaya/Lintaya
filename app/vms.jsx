@@ -173,7 +173,7 @@ function VMSSHTab({ session, active, wsRegistryRef, termRegistryRef, onStatusCha
         ...(serverSessionIdRef.current ? { sessionId: serverSessionIdRef.current } : {}),
         ...(vaultItem?.id && !passwordOverride ? { vaultItemId: vaultItem.id } : {}),
         ...(passwordOverride ? { password: passwordOverride } : {}),
-        ...(vm.execCommand ? { execCommand: vm.execCommand, vmId: vm.vmId || vm.id } : {}),
+        ...(vm.containerId !== undefined ? { containerId: vm.containerId, vmId: vm.vmId || vm.id } : {}),
         ...(vm.jump && vm.jump.host ? { jump: vm.jump } : {}),
       };
       const data = await window.HQ_API.request("/api/ssh/session", { method:"POST", body });

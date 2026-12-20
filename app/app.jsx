@@ -1060,7 +1060,7 @@ function App() {
       vmId: c.vmId,                    // real VM id → server resolves SSH creds from vault map
       name: `${c.vmName} › ${c.name}`,
       ip: c.hostIp, sshPort: 22,
-      execCommand: `docker exec -it ${c.id} sh 2>/dev/null || docker exec -it ${c.id} bash`,
+      containerId: c.id,
     };
     handleOpenSSH(vmShape, null, "containers");
   }

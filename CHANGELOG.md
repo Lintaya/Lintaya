@@ -34,6 +34,9 @@ Semantic Versioning, beginning with prereleases before the first stable release.
   password that agents do not have. Leaving out `X-Actor` used to be enough to
   pass as a human. **Set it once** with `node server/set-approval-password.js`;
   until then those operations are refused.
+- Container consoles now accept only a validated Docker container ID. The server
+  builds the `docker exec` command itself, so an untrusted Portainer response
+  cannot inject shell commands into an SSH session.
 - A first deploy no longer comes up holding a credential that is published in
   this repository. The app used to hand itself the token `dev-token` on
   `http://localhost:3000` and write it over whatever was in storage, so that
