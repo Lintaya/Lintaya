@@ -9,6 +9,18 @@ Semantic Versioning, beginning with prereleases before the first stable release.
 
 ### Security
 
+- The bundled Mermaid is now 10.9.8. The previous 10.9.1 wrote sequence-diagram
+  labels into the page before sanitizing them (CVE-2025-54881), so a diagram in
+  a repository, an Outline document or an imported workspace package could run
+  script with access to the API token.
+- Git operations send the provider token only to the host the project is cloned
+  from. The header used to apply to every URL, so a recursive clone also handed
+  it to whatever host a submodule pointed at, and a fetch to every other remote.
+- The MCP server encodes every id it places in an API path. A crafted
+  `connectionId` could leave the actions route and reach other write endpoints
+  that MCP clients can otherwise only propose through the Approval Center.
+- A WebSocket upgrade with an invalid request target is refused instead of
+  stopping the server. It was reachable without a token.
 - A first deploy no longer comes up holding a credential that is published in
   this repository. The app used to hand itself the token `dev-token` on
   `http://localhost:3000` and write it over whatever was in storage, so that

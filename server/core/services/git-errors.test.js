@@ -57,7 +57,7 @@ test("an unrecognized failure keeps the generic upstream error", () => {
 });
 
 test("classification never echoes git output back to the client", () => {
-  // git runs with `-c http.extraheader=Authorization: …`, so any stderr
+  // git runs with an origin-scoped `http.<origin>/.extraheader`, so any stderr
   // passthrough is a credential leak. Every message must be our own text.
   const stderr = "fatal: Authentication failed\nAuthorization: Bearer glpat-SUPERSECRETTOKEN";
   const appError = gitFailureError(Object.assign(new Error(stderr), { stderr }));

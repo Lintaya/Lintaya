@@ -78,6 +78,21 @@ test("SSH session opens an interactive terminal with the shared safe algorithms"
   assert.equal(harness.httpServer.listenerCount("upgrade"), 1);
 });
 
+test("SSH terminal upgrade destroys invalid targets, paths, and tokens", (t) => {
+  const harness = setup();
+  t.after(() => fs.rmSync(harness.serverDir, { recursive: true, force: true }));
+  const upgrade = harness.httpServer.listeners("upgrade")[0];
+  for (const req of [
+    { url: "//" },
+    { url: "/not-ssh?token=test-token" },
+    { url: "/api/ssh/terminal?token=wrong-token" },
+  ]) {
+    const socket = { destroyed: false, destroy() { this.destroyed = true; } };
+    assert.doesNotThrow(() => upgrade(req, socket, Buffer.alloc(0)));
+    assert.equal(socket.destroyed, true);
+  }
+});
+
 test("SSH log route registration keeps a traversal-safe filename endpoint", async (t) => {
   const harness = setup();
   t.after(() => fs.rmSync(harness.serverDir, { recursive: true, force: true }));

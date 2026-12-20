@@ -242,7 +242,13 @@ function registerSshRoutes({
 
   const wss = new WebSocketServer({ noServer: true });
   httpServer.on("upgrade", (req, socket, head) => {
-    const url = new URL(req.url, "http://localhost");
+    let url;
+    try {
+      url = new URL(req.url, "http://localhost");
+    } catch {
+      socket.destroy();
+      return;
+    }
     if (url.pathname !== "/api/ssh/terminal") return socket.destroy();
     if (url.searchParams.get("token") !== token) return socket.destroy();
     wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws, req));

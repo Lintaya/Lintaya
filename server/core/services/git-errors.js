@@ -7,8 +7,8 @@
 // and leaves the generic 502 as the last resort.
 //
 // The messages here are FIXED STRINGS, never git's own stderr. Git is invoked
-// with `-c http.extraheader=Authorization: …` (see gitAuthArgs in
-// server/routes/repos.js), so echoing its output back to a client would risk
+// with an origin-scoped `http.<origin>/.extraheader=Authorization: …` (see
+// core/services/git-auth.js), so echoing its output back to a client would risk
 // handing out a provider token in an error body. Classify, don't forward.
 // Each entry also carries a stable `code` so the bilingual UI can translate on
 // the code instead of matching English prose.

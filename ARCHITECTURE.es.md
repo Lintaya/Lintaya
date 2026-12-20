@@ -136,7 +136,7 @@ acceso a internet. Ver NOTICE para sus licencias.
 | React / React DOM | 18.3.1 | Runtime de UI |
 | Babel Standalone | 7.29.0 | Transpilación de JSX en el navegador |
 | Marked | 12.0.2 | Render de Markdown |
-| Mermaid | 10.9.1 | Render de diagramas Mermaid |
+| Mermaid | 10.9.8 | Render de diagramas Mermaid |
 | DOMPurify | 3.1.6 | Sanitiza los blocks "content" de Block Builder antes de dangerouslySetInnerHTML |
 
 ## Límites principales

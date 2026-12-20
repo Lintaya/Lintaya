@@ -34,6 +34,7 @@ const {
   splitBitbucketId,
 } = require("../connectors/community/bitbucket");
 const { getConnectorConfig } = require("../core/services/connector-store");
+const { gitAuthArgs } = require("../core/services/git-auth");
 const { gitFailureError } = require("../core/services/git-errors");
 const {
   detectNodeProject,
@@ -1164,7 +1165,7 @@ function registerReposRoutes({
       if (fs.existsSync(baseDir) && fs.existsSync(existingGitDir)) {
         await runProcess("git", [
           "-C", baseDir,
-          "-c", `http.extraheader=Authorization: ${authHeader}`,
+          ...gitAuthArgs(cloneUrl, authHeader),
           "fetch", "origin", "--prune",
         ], { env: { GIT_TERMINAL_PROMPT: "0" } });
         const localClone = persistCloneState(p.name, project.id, {
@@ -1193,7 +1194,7 @@ function registerReposRoutes({
       }
 
       const result = await runProcess("git", [
-        "-c", `http.extraheader=Authorization: ${authHeader}`,
+        ...gitAuthArgs(cloneUrl, authHeader),
         "clone", "--recursive", "--progress", cloneUrl, targetDir,
       ], { env: { GIT_TERMINAL_PROMPT: "0" } });
       const localClone = persistCloneState(p.name, project.id, {
@@ -1364,14 +1365,6 @@ function registerReposRoutes({
   });
 
   // ── Git history / branches (operates on the local clone) ──────────────────────
-  // Recibe el adaptador ya resuelto, no el id de la conexión: requireProvider
-  // devuelve `name` crudo ("github2") y `adapter` resuelto, y buscar
-  // PROVIDERS["github2"] daba undefined — toda operación git desde una
-  // conexión extra moría en "cannot read properties of undefined".
-  function gitAuthArgs(adapter, cfg) {
-    return ["-c", `http.extraheader=Authorization: ${adapter.cloneAuthHeader(cfg)}`];
-  }
-
   function requireLocalClone(req, res) {
     const provider = req.params.provider || "gitlab";
     const localClone = findLocalClone(provider, req.params.id);
@@ -1436,7 +1429,7 @@ function registerReposRoutes({
   // Classified in core/services/git-errors.js: a diverged branch, a rejected
   // push, an expired token and an unreachable remote each get their own code
   // and status instead of one opaque 502. Never forwards git's stderr — git
-  // runs with the provider token in `-c http.extraheader`.
+  // runs with the provider token in an origin-scoped `http.<origin>/.extraheader`.
   // stderr de git puede arrastrar un token si alguna vez viaja en la URL del
   // remoto, así que se enmascara antes de escribirlo en ningún lado.
   function redactGitText(text) {
@@ -1902,7 +1895,8 @@ function registerReposRoutes({
     const localClone = requireLocalClone(req, res);
     if (!localClone) return;
     try {
-      const result = await runProcess("git", ["-C", localClone.path, ...gitAuthArgs(p.adapter, p.cfg), "fetch", "--prune", "--all"]);
+      const cloneUrl = localClone.cloneUrl || (await p.adapter.getProject(p.cfg, req.params.id)).cloneUrl;
+      const result = await runProcess("git", ["-C", localClone.path, ...gitAuthArgs(cloneUrl, p.adapter.cloneAuthHeader(p.cfg)), "fetch", "--prune", "--all"]);
       res.locals.auditMessage = `git fetch en ${req.params.id}`;
       res.json({ ok: true, output: `${result.stdout}\n${result.stderr}`.trim() });
     } catch (err) {
@@ -1919,7 +1913,8 @@ function registerReposRoutes({
     const localClone = requireLocalClone(req, res);
     if (!localClone) return;
     try {
-      const result = await runProcess("git", ["-C", localClone.path, ...gitAuthArgs(p.adapter, p.cfg), "pull", "--ff-only"]);
+      const cloneUrl = localClone.cloneUrl || (await p.adapter.getProject(p.cfg, req.params.id)).cloneUrl;
+      const result = await runProcess("git", ["-C", localClone.path, ...gitAuthArgs(cloneUrl, p.adapter.cloneAuthHeader(p.cfg)), "pull", "--ff-only"]);
       persistCloneState(p.name, req.params.id, { branch: readGitBranch(localClone.path) });
       res.locals.auditMessage = `git pull en ${req.params.id}`;
       res.json({ ok: true, output: `${result.stdout}\n${result.stderr}`.trim() });
@@ -1969,7 +1964,8 @@ function registerReposRoutes({
     const localClone = requireLocalClone(req, res);
     if (!localClone) return;
     try {
-      const result = await runProcess("git", ["-C", localClone.path, ...gitAuthArgs(p.adapter, p.cfg), "push"]);
+      const cloneUrl = localClone.cloneUrl || (await p.adapter.getProject(p.cfg, req.params.id)).cloneUrl;
+      const result = await runProcess("git", ["-C", localClone.path, ...gitAuthArgs(cloneUrl, p.adapter.cloneAuthHeader(p.cfg)), "push"]);
       res.locals.auditMessage = `git push en ${req.params.id}`;
       res.json({ ok: true, output: `${result.stdout}\n${result.stderr}`.trim() });
     } catch (err) {

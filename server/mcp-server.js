@@ -45,6 +45,7 @@ const {
   CallToolRequestSchema,
   ListToolsRequestSchema,
 } = require("@modelcontextprotocol/sdk/types.js");
+const { apiPathSegment } = require("./core/mcp-path");
 
 const BASE_URL = (process.env.LINTAYA_API_URL || `http://127.0.0.1:${process.env.PORT || 3000}`).replace(/\/$/, "");
 const TOKEN = process.env.LINTAYA_TOKEN || "";
@@ -103,7 +104,7 @@ function err(msg) {
 // The canonical execution path (ADR-011) — every read/write action tool below
 // is just this, pointed at a different connectionId/actionId.
 async function runAction(connectionId, actionId, input = {}) {
-  const result = await apiRequest("POST", `/api/connectors/${connectionId}/actions/${actionId}`, input);
+  const result = await apiRequest("POST", `/api/connectors/${apiPathSegment(connectionId)}/actions/${apiPathSegment(actionId)}`, input);
   if (result.pending) {
     const pending = err(`${result.actionId} requires human approval. It is queued in Lintaya Approval Center as ${result.approval?.id || "a pending request"}.`);
     resultData.set(pending, { status: "approval-required", approvalId: result.approval?.id || null, action: result.approval?.actionTitle || result.actionId });
@@ -532,7 +533,7 @@ async function handleTool(name, args) {
       const cached = searchItemsCache.get(key);
       if (cached && Date.now() - cached.at < 60_000) { itemsByKey.set(key, cached.items); return; }
       try {
-        const data = await apiRequest("GET", `/api/connectors/${block.connectorId}/blocks/${block.blockId}`);
+        const data = await apiRequest("GET", `/api/connectors/${apiPathSegment(block.connectorId)}/blocks/${apiPathSegment(block.blockId)}`);
         const items = data?.items || [];
         searchItemsCache.set(key, { at: Date.now(), items });
         itemsByKey.set(key, items);
@@ -607,7 +608,7 @@ const APPROVAL_STATUS_TOOL = {
 };
 
 async function handleBuilderTool(toolName, args) {
-  const data = await apiRequest("POST", `/api/assistant/tools/${encodeURIComponent(toolName)}`, args || {});
+  const data = await apiRequest("POST", `/api/assistant/tools/${apiPathSegment(toolName)}`, args || {});
   if (data?.status === "approval-required") {
     const a = data.approval || {};
     return json({
@@ -623,7 +624,7 @@ async function handleBuilderTool(toolName, args) {
 
 async function handleApprovalStatus(args) {
   if (!args.approvalId) return err("approvalId is required.");
-  const a = await apiRequest("GET", `/api/approvals/${encodeURIComponent(args.approvalId)}`);
+  const a = await apiRequest("GET", `/api/approvals/${apiPathSegment(args.approvalId)}`);
   return json({
     id: a.id, status: a.status, action: a.actionTitle, requester: a.requester,
     resolvedBy: a.resolvedBy || null, failureReason: a.failureReason || null,
