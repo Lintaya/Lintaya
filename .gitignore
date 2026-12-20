@@ -72,3 +72,6 @@ Thumbs.db
 
 # Documentos internos de planificación: se quedan en la máquina, no en el repo público.
 docs/internal/
+
+# Scripts y ajustes locales de Codex: son de esta máquina (usan el token de desarrollo).
+.codex/
