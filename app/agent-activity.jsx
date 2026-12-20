@@ -12,8 +12,7 @@
   const FAST_POLL_MS = 1500;          // while the agent is working
   const SLOW_POLL_MS = 6000;          // otherwise
 
-  const CLIENT_LABELS = { "claude-code": "Claude Code", claude: "Claude", "claude-ai": "Claude", codex: "Codex", cursor: "Cursor" };
-  const clientLabel = (name) => CLIENT_LABELS[String(name || "").toLowerCase()] || name || at("agent.titleIdle", "Agent activity");
+  const clientLabel = (name) => window.agentName?.(name) || name || at("agent.titleIdle", "Agent activity");
 
   function stepTitle(step) {
     return at(`agent.tool.${step.tool}`, step.title || step.tool);
@@ -30,6 +29,7 @@
     const s = step.summary || {};
     if (s.key === "count") return s.vars?.count === 1 ? at("agent.summary.countOne", "1 result") : at("agent.summary.count", s.text, { count: s.vars?.count });
     if (s.key === "error") return at("agent.summary.error", s.text, { message: s.vars?.message || s.text });
+    if (s.key === "screenAsked") return at("agent.summary.screenAsked", s.text);
     if (s.key === "approvalStatus") return at("agent.summary.approvalStatus", s.text, { status: at(`agent.approval.${s.vars?.status}`, s.vars?.status) });
     return s.text && s.key !== "done" ? s.text : at("agent.summary.done", "Done");
   }

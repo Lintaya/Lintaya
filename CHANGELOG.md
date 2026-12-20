@@ -103,6 +103,28 @@ Semantic Versioning, beginning with prereleases before the first stable release.
 
 ### Added
 
+- An agent connected over MCP can change what Lintaya shows: `screen_show_view`
+  opens a module, Board or Dashboard in the tab you are looking at,
+  `screen_refresh` re-reads its lists and `screen_list_views` names what can be
+  opened. Each change shows a notice with a way back, and Lintaya asks first when
+  you have work open. The tools only navigate and refresh, and **Settings →
+  Navigation → Screen control** turns them off per browser.
+- **Builder → Live build** shows a Dashboard while an agent puts it together over
+  MCP with the new `draft_` tools: Boards, zones and Blocks appear as they are
+  added, live data included. It stays a draft until you press Create, which asks
+  for the approval password.
+- While an agent builds, the zone it fills next shows who is working: the Lintaya
+  boat for Claude, and an animated drawing for Codex, Cursor, Gemini, VS Code or
+  any other agent. Settings → Builder → Live build loader picks another one.
+- Live build says when the server has no approval password yet, with the command
+  to set it, and keeps Create off until there is one, instead of filing a
+  request nobody can approve.
+- Settings → AI Assistant and Synchronization no longer stay on "Loading…" when
+  the server does not answer: they show the error and a Try again button.
+- Drag the sidebar edge far enough, or click it, to fold the sidebar to icons and
+  open it again.
+- `create_dashboard_bundle` accepts Blocks with live connector data, limited to a
+  repository or project, and an explicit zone for each Block.
 - The Builder tools of the built-in assistant (list and create Boards, Blocks
   and Dashboards) are now available to external agents: `GET
   /api/assistant/tools` lists them and `POST /api/assistant/tools/:name` runs

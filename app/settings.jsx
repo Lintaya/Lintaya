@@ -159,6 +159,17 @@ function ChoiceRow({ options, value, onChange }) {
   );
 }
 
+// A pane whose first load failed says so and can try again, instead of
+// staying on "Loading…" with the error hidden.
+function LoadFailed({ message, onRetry }) {
+  return (
+    <div role="alert" style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", fontSize: 12.5, color: "var(--err)" }}>
+      <span>{st("settings.loadFailed", "Could not load these settings: {message}", { message: message || "?" })}</span>
+      <button type="button" onClick={onRetry} style={{ height: 28, padding: "0 12px", borderRadius: 6, border: "1px solid var(--border)", background: "var(--surface)", color: "var(--fg)", fontSize: 12, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>{st("settings.retry", "Try again")}</button>
+    </div>
+  );
+}
+
 // ── Panes ─────────────────────────────────────────────────────────────────────
 function ProfilePane({ tweaks, onSetTweak }) {
   const name = tweaks?.profileName ?? "Lintaya Demo";
@@ -271,6 +282,7 @@ function AiPane() {
   const [modelsErr, setModelsErr] = useState("");
 
   const load = useCallback(() => {
+    setErr("");
     window.HQ_API.request("/api/settings/ai")
       .then(s => {
         setState(s);
@@ -350,6 +362,7 @@ function AiPane() {
     finally { setBusy(false); }
   };
 
+  if (!state && err) return <LoadFailed message={err} onRetry={load} />;
   if (!state) return <div style={{ fontSize: 12.5, color: "var(--muted-fg)" }}>{st("settings.loading", "Loading…")}</div>;
 
   const legacyActive = state.source !== "config" && state.configured;
@@ -694,6 +707,41 @@ function NavigationPane({ hiddenRoutes, navOrderIds, onReorderNav, onToggleRoute
   );
 }
 
+// Which loader Live build shows in the zone being built.
+function LiveBuildLoaderSection() {
+  const [loader, setLoader] = window.useLiveBuildLoader ? window.useLiveBuildLoader() : ["agent", () => {}];
+  const options = [
+    { value: "agent", label: st("settings.loader.agent", "Each agent's own") },
+    { value: "boat", label: st("settings.loader.boat", "Lintaya boat") },
+    { value: "drawing", label: st("settings.loader.drawing", "Agent drawing") },
+    { value: "lighthouse", label: st("settings.loader.lighthouse", "Lighthouse") },
+  ];
+  const samples = loader === "boat" || loader === "lighthouse" ? [""] : ["claude-code", "codex-mcp-client", "cursor"];
+  return (
+    <Section title={st("settings.loader.title", "Live build loader")} desc={st("settings.loader.description", "Shown in the zone being built while an agent works. Remembered in this browser.")}>
+      <Row label={st("settings.loader.label", "Loader")} desc={st("settings.loader.help", "\"Each agent's own\" shows the Lintaya boat for Claude and its own drawing for other agents.")}>
+        <ChoiceRow options={options} value={loader} onChange={setLoader} />
+      </Row>
+      <Row label={st("settings.loader.preview", "Preview")} last>
+        <div style={{ display: "flex", gap: 18, alignItems: "center", minHeight: 74 }}>
+          {window.AgentIcon && samples.map(client => <window.AgentIcon key={client || "any"} client={client} size={56} loader={loader} />)}
+        </div>
+      </Row>
+    </Section>
+  );
+}
+
+function ScreenControlSection() {
+  const [enabled, setEnabled] = window.useScreenControlEnabled();
+  return (
+    <Section title={st("settings.screen.title", "Screen control")} desc={st("settings.screen.description", "What an agent connected over MCP can do on this screen. Remembered in this browser.")}>
+      <Row label={st("settings.screen.allow", "Let an agent change the view")} desc={st("settings.screen.allowHelp", "It only opens views and refreshes lists. If you have work open, it asks first.")} last>
+        <Toggle checked={enabled} label={st("settings.screen.allow", "Let an agent change the view")} onChange={setEnabled} />
+      </Row>
+    </Section>
+  );
+}
+
 function ViewsPane({ tweaks, onSetTweak }) {
   return (
     <Section title={st("settings.views.title", "VM view")} desc={st("settings.views.description", "How the list is displayed when opened.")}>
@@ -730,6 +778,7 @@ function SyncPane() {
   const [err, setErr] = useState("");
 
   const load = useCallback(() => {
+    setErr("");
     window.HQ_API.request("/api/settings/auto-sync").then(setCfg).catch(e => setErr(e.message));
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -747,6 +796,7 @@ function SyncPane() {
     finally { setBusy(false); }
   };
 
+  if (!cfg && err) return <LoadFailed message={err} onRetry={load} />;
   if (!cfg) return <div style={{ fontSize: 12.5, color: "var(--muted-fg)" }}>{st("settings.loading", "Loading…")}</div>;
 
   const targets = cfg.targets || [];
@@ -960,10 +1010,10 @@ function SettingsView({ hiddenRoutes, onToggleRoute, navOrderIds, onReorderNav, 
     ai:         <AiPane />,
     appearance: <AppearancePane {...paneProps} />,
     language:   <LanguagePane />,
-    navigation: <NavigationPane {...paneProps} />,
+    navigation: <><NavigationPane {...paneProps} /><ScreenControlSection /></>,
     views:      <ViewsPane {...paneProps} />,
     sync:       <SyncPane />,
-    builder:    <BuilderPane />,
+    builder:    <><BuilderPane /><LiveBuildLoaderSection /></>,
     backup:     <BackupPane />,
     about:      <AboutPane />,
   };

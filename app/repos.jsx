@@ -1958,14 +1958,14 @@ function useReposResizableWidth(storageKey, defaultWidth, min = 160, max = 520) 
   return [width, onMouseDown];
 }
 
-function ResizeHandle({ onMouseDown, children }) {
+function ResizeHandle({ onMouseDown, title, children }) {
   const [hover, setHover] = useState(false);
   return (
     <div
       onMouseDown={onMouseDown}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
-      title={window.I18N.t("connectors.resizeHandle", "Drag to resize")}
+      title={title || window.I18N.t("connectors.resizeHandle", "Drag to resize")}
       style={{
         width: 5, flexShrink: 0, cursor: "col-resize", position: "relative",
         background: hover ? "var(--accent)" : "transparent",

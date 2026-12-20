@@ -721,6 +721,115 @@ function generateOpenAPISpec({ connectors = [] } = {}) {
       }
     },
 
+    // Builder draft (Live build)
+    "/api/builder/draft": {
+      get: {
+        tags: ["Builder"],
+        summary: "The Dashboard draft being built, or null",
+        security: [{ bearerAuth: [] }],
+        responses: { "200": { description: "{ draft: { id, seq, client, title, icon, boards, steps, approval } | null }" } }
+      },
+      delete: {
+        tags: ["Builder"],
+        summary: "Discard the draft",
+        security: [{ bearerAuth: [] }],
+        responses: { "200": { description: "Discarded" }, "409": { description: "Its approval is being decided" } }
+      }
+    },
+
+    "/api/builder/draft/ops": {
+      post: {
+        tags: ["Builder"],
+        summary: "Change the draft one step at a time; saves nothing",
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          content: { "application/json": {
+            schema: {
+              type: "object",
+              properties: {
+                op: { type: "string", enum: ["start", "dashboard", "board", "block", "remove"] },
+                title: { type: "string" },
+                icon: { type: "string" },
+                replace: { type: "boolean", description: "start: drop a draft that has Boards" },
+                board: { type: "string", description: "Draft Board id" },
+                block: { type: "string", description: "Draft Block id" },
+                layout: { type: "string", enum: ["single", "columns", "rows", "grid", "priority", "focus"] },
+                zone: { type: "integer" },
+                content: { type: "string" },
+                format: { type: "string", enum: ["md", "html"] },
+                connectorId: { type: "string" },
+                blockId: { type: "string" },
+                scope: { type: "string" },
+                limit: { type: "integer" },
+                client: { type: "string", description: "Name of the agent, shown while it builds" }
+              },
+              required: ["op"]
+            }
+          } }
+        },
+        responses: {
+          "200": { description: "The draft after the change" },
+          "400": { description: "Invalid step; the draft did not change" },
+          "404": { description: "Unknown draft Board or Block" },
+          "409": { description: "No draft, one already in progress, or its approval is being decided" }
+        }
+      }
+    },
+
+    "/api/builder/draft/propose": {
+      post: {
+        tags: ["Builder"],
+        summary: "File the approval that creates the draft; creates nothing itself",
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          content: { "application/json": {
+            schema: { type: "object", properties: { seq: { type: "integer", description: "Version of the draft the person saw" } }, required: ["seq"] }
+          } }
+        },
+        responses: {
+          "202": { description: "{ status: approval-required, approval }" },
+          "400": { description: "A Board has no Blocks yet" },
+          "409": { description: "The draft changed, or was already proposed or created" }
+        }
+      }
+    },
+
+    // Screen control
+    "/api/screen": {
+      get: {
+        tags: ["Screen"],
+        summary: "Views the visible Lintaya tab can open",
+        security: [{ bearerAuth: [] }],
+        responses: { "200": { description: "{ connected, screens, views: [{ id, title, type }] }" } }
+      }
+    },
+
+    "/api/screen/commands": {
+      post: {
+        tags: ["Screen"],
+        summary: "Open a view or refresh lists in the visible Lintaya tab (needs X-Actor)",
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          content: { "application/json": {
+            schema: {
+              type: "object",
+              properties: {
+                type: { type: "string", enum: ["show", "refresh"] },
+                view: { type: "string", description: "View id, for show" },
+                scope: { type: "string", enum: ["all", "boards", "dashboards", "connectors", "tags"], description: "For refresh" }
+              },
+              required: ["type"]
+            }
+          } }
+        },
+        responses: {
+          "200": { description: "What the tab did: status is applied, asked, unavailable or no-answer" },
+          "404": { description: "Unknown view" },
+          "409": { description: "No visible tab, or screen control is off" }
+        }
+      }
+    },
+
     // Containers
     "/api/containers": {
       get: {
@@ -979,6 +1088,8 @@ function generateOpenAPISpec({ connectors = [] } = {}) {
     tags: [
       { name: "Health", description: "Health checks (no auth)" },
       { name: "AI Context", description: "AI agent discovery endpoint" },
+      { name: "Builder", description: "The Dashboard draft an agent builds in Live build" },
+      { name: "Screen", description: "Let an agent change what the visible tab shows" },
       { name: "Connectors", description: "Integration connectors (vCenter, GitHub, GitLab, etc.)" },
       { name: "Repos", description: "Repository management" },
       { name: "VMs", description: "Virtual machine management" },

@@ -92,6 +92,58 @@ files a request in **Approval Center** and returns its `approvalId`. Lintaya
 creates the Board, Block or Dashboard only when a human approves it there.
 The agent can follow the request with `approval_status`.
 
+## Changing what Lintaya shows
+
+An agent can also drive the Lintaya tab you are looking at:
+
+| Tool | What it does |
+| --- | --- |
+| `screen_list_views` | the modules, Boards and Dashboards that tab can open |
+| `screen_show_view` | opens one of them, such as `vms` or `dashboard:<id>` |
+| `screen_refresh` | re-reads Boards, Dashboards, connectors or tags |
+
+Each change of view shows a notice with a **Go back** button. If you have work
+open (an SSH console, a Board, Block or Dashboard editor, a dialog, or something
+you typed in the current view), Lintaya asks you before leaving it and tells the
+agent that it asked.
+
+These tools only navigate and re-read data. They cannot click, type, approve, or
+read what a view shows; `screen_list_views` returns names and ids only.
+
+Only a visible tab listens, and with several visible the one you focused last
+obeys. With none, the agent gets an error instead of a success. To turn this off
+in a browser, use **Settings → Navigation → Screen control**.
+
+Underneath, a visible tab keeps `GET /api/screen/events` open (Server-Sent
+Events), and the tools call `GET /api/screen` and `POST /api/screen/commands`. A
+reverse proxy in front of Lintaya must not buffer that stream.
+
+## Watching a Dashboard being built
+
+Ask the agent for a Dashboard and watch it take shape in **Builder → Live
+build**. Boards appear with their empty zones, Blocks drop into them with their
+real data, and a list shows each step. Ask for changes in the chat and you see
+them at once.
+
+| Tool | What it does |
+| --- | --- |
+| `draft_sources` | the live Blocks of your connections, and the repositories or projects they can be limited to |
+| `draft_start` | starts a draft and opens it on your screen |
+| `draft_put_board` | adds a Board, or changes its title or layout |
+| `draft_put_block` | adds, changes or moves a Block, with written content or live data |
+| `draft_remove` | removes a Board or a Block |
+| `draft_get` | reads the draft back |
+
+It is a draft: nothing is saved until you press **Create**, which asks for the
+approval password. The agent has no tool to do that.
+**Discard** drops the draft. There is one draft at a time, kept in memory, so
+restarting the server loses it.
+
+Written content is shown without loading anything from the network, because you
+have not approved it yet. Its images appear once the Dashboard is created.
+
+The tools call `GET /api/builder/draft` and `POST /api/builder/draft/ops`.
+
 ## Following the agent from Lintaya
 
 Every tool has a readable `title` (such as "Lintaya: Propose a Board") and

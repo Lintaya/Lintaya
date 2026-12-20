@@ -25,7 +25,7 @@ const NAV_ROUTES = [
   { id: "containers", connectorOwned: true },
   { id: "hosts", connectorOwned: true }, { id: "devices" },
   { id: "passwords", connectorOwned: true },
-  { id: "connectors" }, { id: "modules" }, { id: "dashboards" },
+  { id: "connectors" }, { id: "modules" }, { id: "dashboards" }, { id: "live-build" },
   { id: "repos-gitlab", connectorOwned: true }, { id: "repos-github", connectorOwned: true },
   { id: "repos-bitbucket", connectorOwned: true },
   { id: "tags" }, { id: "sshlogs" }, { id: "approvals" },
@@ -49,7 +49,7 @@ window.NAV_ROUTES = NAV_ROUTES;
 // Los iconos del padre no repiten forma con ningún hijo — "server" quedó fuera
 // de Infra justamente porque son las mismas barras apiladas que Hosts.
 const SIDEBAR_NAV_GROUPS = [
-  { id: "builder",   icon: "builder", children: ["block-catalog", "modules", "dashboards"] },
+  { id: "builder",   icon: "builder", children: ["block-catalog", "modules", "dashboards", "live-build"] },
   // Passwords lives in Infra: the vault holds the SSH and web credentials of
   // the devices, VMs and hosts listed next to it.
   { id: "infra",     icon: "network", children: ["devices", "vms", "containers", "hosts", "passwords"] },
@@ -152,7 +152,7 @@ const FONT_PAIRS = {
 const CORE_NAV_ORDER = {
   home: 10, vms: 40, containers: 45,
   hosts: 50, devices: 60, passwords: 75, connectors: 213, "block-catalog": 200,
-  modules: 201, dashboards: 202,
+  modules: 201, dashboards: 202, "live-build": 203,
   "repos-gitlab": 90, "repos-github": 91, "repos-bitbucket": 92, tags: 210, sshlogs: 211, approvals: 212, calls: 130, correo: 135,
 };
 // settings.jsx lo lee al renderizar para ordenar su lista igual que el sidebar.
@@ -861,6 +861,21 @@ function App() {
     return () => window.removeEventListener("hq:dashboards-changed", loadDashboards);
   }, []);
   const activeDashboards = useMemo(() => dashboards.filter(dashboard => dashboard.active), [dashboards]);
+  // What an external agent may open through screen control, named as the menu
+  // names it. Routes hidden from the menu still count: hiding is about clutter.
+  const screenViews = useMemo(() => {
+    const coreModules = new Map(availableModules.filter(module => module.coreRoute).map(module => [module.coreRoute, module]));
+    const list = [
+      ...NAV_ROUTES.filter(item => !item.connectorOwned || coreModules.has(item.id))
+        .map(item => ({ id: item.id, title: coreModules.get(item.id)?.label || t(`nav.${item.id}.label`, item.id), type: "module" })),
+      ...["documentation", "settings"].map(id => ({ id, title: t(`nav.${id}.label`, id), type: "module" })),
+      ...availableModules.filter(module => module.connectorId !== module.connectorType)
+        .map(module => ({ id: module.route, title: module.label, type: "module" })),
+      ...activeModulePages.map(page => ({ id: `page:${page.id}`, title: page.title, type: "board" })),
+      ...activeDashboards.map(dashboard => ({ id: `dashboard:${dashboard.id}`, title: dashboard.title, type: "dashboard" })),
+    ];
+    return list.filter((item, index) => list.findIndex(other => other.id === item.id) === index);
+  }, [availableModules, activeModulePages, activeDashboards, locale]);
   // The tag catalog is server-owned (ADR-015), but getTag(), Passwords and
   // Devices all read window.APP_DATA.TAGS. Filling it here rather than when the
   // Tags view mounts is what keeps a tag looking the same before you have
@@ -1297,6 +1312,7 @@ function App() {
           sshSessionStatuses={sshSessionStatuses}
           onFocusSession={handleFocusSSHSession}
           onToggleCollapse={() => setTweak("sidebarStyle", tweaks.sidebarStyle === "compact" ? "spacious" : "compact")}
+          onFold={folded => setTweak("sidebarStyle", folded ? "compact" : "spacious")}
           dynamicBadges={{
             vms:        liveVMs                  ? String(liveVMs.filter(v => v.monitoringEnabled !== false).length) : "",
             hosts:      liveHosts                ? String(liveHosts.length)      : "",
@@ -1386,6 +1402,7 @@ function App() {
           {route === "connectors" && <ConnectorsView />}
           {route === "modules" && <ConnectorModulesPage modules={connectorModules} modulePages={modulePages} onNavigate={setRoute} />}
           {route === "dashboards" && <window.DashboardCatalogView dashboards={dashboards} boards={modulePages} onNavigate={setRoute} />}
+          {route === "live-build" && window.LiveBuildView && <window.LiveBuildView isMobile={isMobile} onNavigate={setRoute} />}
           {route.startsWith("repos-") && (() => {
             // Core repo routes bypass ConnectorModuleView, so they look their
             // own module up to learn which connection they are showing —
@@ -1430,8 +1447,12 @@ function App() {
       {!chatOpen && <AILauncher onClick={() => setChatOpen(true)} isMobile={isMobile} />}
       <AIChat open={chatOpen} onClose={() => setChatOpen(false)} isMobile={isMobile} onOpenSettings={() => setRoute("settings")} />
 
-      {/* Live steps of an external agent (MCP), beside its own transcript */}
-      {!chatOpen && window.AgentActivityPanel && <window.AgentActivityPanel isMobile={isMobile} onOpenApprovals={() => setRoute("approvals")} />}
+      {/* Live steps of an external agent (MCP), beside its own transcript. Live build
+          lists its own steps, and the panel would cover the preview. */}
+      {!chatOpen && route !== "live-build" && window.AgentActivityPanel && <window.AgentActivityPanel isMobile={isMobile} onOpenApprovals={() => setRoute("approvals")} />}
+
+      {/* Views an external agent (MCP) opens, with a way back */}
+      {window.ScreenControl && <window.ScreenControl route={route} views={screenViews} onNavigate={setRoute} />}
 
       {/* Toasts */}
       <div role="status" aria-live="polite" aria-atomic="true" style={{ position: "fixed", bottom: 16, right: 16, display: "flex", flexDirection: "column", gap: 6, zIndex: 200 }}>
@@ -1521,7 +1542,7 @@ function SyncBeamEdge({ x }) {
   );
 }
 
-function Sidebar({ route, setRoute, onOpenCmd, onClose, style, dark = false, hiddenRoutes = [], navOrderIds = null, onHideEntry, onMoveEntry, onToggleCollapse, dynamicBadges = {},
+function Sidebar({ route, setRoute, onOpenCmd, onClose, style, dark = false, hiddenRoutes = [], navOrderIds = null, onHideEntry, onMoveEntry, onToggleCollapse, onFold, dynamicBadges = {},
   connectorModules = [], modulePages = [], dashboards = [], profileName = DEFAULT_PROFILE.name, profileRole = window.I18N.t("profile.defaultRole"),
   sshSessions = [], sshSessionStatuses = {}, onFocusSession }) {
   const locale = window.I18N.useLocale();
@@ -1536,6 +1557,16 @@ function Sidebar({ route, setRoute, onOpenCmd, onClose, style, dark = false, hid
     window.addEventListener("hq:sync-activity", onActivity);
     return () => window.removeEventListener("hq:sync-activity", onActivity);
   }, []);
+  // Un agente está armando un Dashboard (live-build.jsx): mismo haz, y además
+  // el faro de la marca destella también en modo claro.
+  const [building, setBuilding] = useState(false);
+  useEffect(() => {
+    const onBuild = (e) => setBuilding(!!e.detail?.active);
+    window.addEventListener("hq:live-build", onBuild);
+    return () => window.removeEventListener("hq:live-build", onBuild);
+  }, []);
+  const sweeping = syncing || building;
+  const beaconFlash = building ? "lintaya-beacon-flash 1.8s ease-in-out infinite" : dark ? "lintaya-beacon-flash 3.6s ease-in-out infinite" : "none";
   // El Sidebar recibe el catálogo completo (necesita los módulos Disconnected
   // para saber qué ruta core ocultar); todo lo que se cuenta o se pinta sale
   // de este subconjunto navegable.
@@ -1564,15 +1595,29 @@ function Sidebar({ route, setRoute, onOpenCmd, onClose, style, dark = false, hid
   const spaciousWidthRef = useRef(spaciousWidth);
   spaciousWidthRef.current = spaciousWidth;
   const width = compact ? 60 : spaciousWidth;
+  const [resizing, setResizing] = useState(false); // sin transición: la línea sigue al ratón
   const onSidebarResizeStart = (e) => {
     e.preventDefault();
+    if (e.button !== 0) return;
     const startX = e.clientX;
-    const startWidth = spaciousWidthRef.current;
-    let current = startWidth;
+    const startWidth = width;
+    const widthBefore = spaciousWidthRef.current;
+    let current = widthBefore;
+    let folded = compact;
+    let moved = false;
     document.body.style.cursor = "col-resize";
     document.body.style.userSelect = "none";
     const onMove = (ev) => {
-      current = Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, startWidth + (ev.clientX - startX)));
+      if (!moved && Math.abs(ev.clientX - startX) <= 4) return;
+      if (!moved) setResizing(true);
+      moved = true;
+      const wanted = startWidth + (ev.clientX - startX);
+      // Arrastrado bastante por debajo del mínimo se pliega al rail de íconos.
+      const fold = wanted < SIDEBAR_MIN - 50;
+      if (fold !== folded) { folded = fold; onFold?.(fold); }
+      // Plegado, se recuerda el ancho de antes y no el mínimo por el que pasó.
+      if (fold) { current = widthBefore; setSpaciousWidth(current); return; }
+      current = Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, wanted));
       setSpaciousWidth(current);
     };
     const onUp = () => {
@@ -1580,6 +1625,8 @@ function Sidebar({ route, setRoute, onOpenCmd, onClose, style, dark = false, hid
       document.body.style.userSelect = "";
       window.removeEventListener("mousemove", onMove);
       window.removeEventListener("mouseup", onUp);
+      setResizing(false);
+      if (!moved) onFold?.(!compact); // clic sin arrastrar: abre o cierra
       localStorage.setItem("hq.sidebarWidth", String(current));
     };
     window.addEventListener("mousemove", onMove);
@@ -1628,7 +1675,7 @@ function Sidebar({ route, setRoute, onOpenCmd, onClose, style, dark = false, hid
     connectors: ICONS.connectors, modules: ICONS["block-catalog"], dashboards: ICONS.boards,
     "repos-gitlab": ICONS.repos, "repos-github": ICONS.repos, "repos-bitbucket": ICONS.repos,
     tags: ICONS.tags, sshlogs: ICONS.sshlogs, approvals: ICONS.shield,
-    calls: ICONS.calls, correo: ICONS.mail, "block-catalog": ICONS.cube,
+    calls: ICONS.calls, correo: ICONS.mail, "block-catalog": ICONS.cube, "live-build": ICONS.gauge,
   };
   const ROUTE_BADGES = {
     vms: dynamicBadges.vms || "",
@@ -1750,10 +1797,10 @@ function Sidebar({ route, setRoute, onOpenCmd, onClose, style, dark = false, hid
     return bottomNavIds.has(groupId);
   };
   const firstBottomNavIndex = navList.findIndex(isBottomNavEntry);
-  // El handle solo aplica al sidebar de escritorio en modo spacious — el
-  // drawer móvil (onClose presente) y el modo compact (rail de íconos fijo)
-  // no se redimensionan a mano.
-  const showResizeHandle = !compact && !onClose;
+  // El handle es del sidebar de escritorio, en sus dos modos: desde el rail de
+  // íconos también se arrastra o se pulsa para abrirlo. El drawer móvil
+  // (onClose presente) no se redimensiona a mano.
+  const showResizeHandle = !onClose;
   return (
     <>
     <aside className="app-sidebar" style={{
@@ -1762,11 +1809,11 @@ function Sidebar({ route, setRoute, onOpenCmd, onClose, style, dark = false, hid
       background: "var(--surface)",
       borderRight: showResizeHandle ? "none" : "1px solid var(--border)",
       display: "flex", flexDirection: "column",
-      transition: "width .15s ease",
+      transition: resizing ? "none" : "width .15s ease",
     }}>
       {/* Brand + toggle */}
       <div style={{ minHeight: "var(--header-h)", padding: compact ? "8px 7px" : "8px 14px", display: "flex", alignItems: "center", gap: 8, borderBottom: "1px solid var(--border)", position: "relative" }}>
-        {dark && (
+        {(dark || building) && (
           // Destello de faro: la mayor parte del ciclo queda tenue, con un pico breve
           // de brillo — imita un beacon real en vez de un "respirar" parejo.
           <style>{`
@@ -1785,7 +1832,7 @@ function Sidebar({ route, setRoute, onOpenCmd, onClose, style, dark = false, hid
             style={{
               width: 36, height: 36, objectFit: "contain", flexShrink: 0,
               transition: "opacity .18s ease",
-              animation: dark ? "lintaya-beacon-flash 3.6s ease-in-out infinite" : "none",
+              animation: beaconFlash,
             }}
           />
         ) : (
@@ -1798,7 +1845,7 @@ function Sidebar({ route, setRoute, onOpenCmd, onClose, style, dark = false, hid
               style={{
                 height: 32, width: "auto", objectFit: "contain", flexShrink: 0,
                 transition: "opacity .18s ease",
-                animation: dark ? "lintaya-beacon-flash 3.6s ease-in-out infinite" : "none",
+                animation: beaconFlash,
               }}
             />
             <div style={{ position: "relative", height: 17, flexShrink: 0 }}>
@@ -1817,7 +1864,7 @@ function Sidebar({ route, setRoute, onOpenCmd, onClose, style, dark = false, hid
                   left: dark ? "51.4%" : "50.9%", top: dark ? "56.6%" : "55.8%",
                   width: dark ? "41.0%" : "41.9%", height: dark ? "40.7%" : "44.2%",
                   objectFit: "fill",
-                  animation: dark ? "lintaya-beacon-flash 3.6s ease-in-out infinite" : "none",
+                  animation: beaconFlash,
                 }}
               />
             </div>
@@ -1833,7 +1880,7 @@ function Sidebar({ route, setRoute, onOpenCmd, onClose, style, dark = false, hid
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="5" y1="5" x2="19" y2="19"/><line x1="19" y1="5" x2="5" y2="19"/></svg>
           </button>
         )}
-        {syncing && (
+        {sweeping && (
           // Un solo ciclo compartido por todos los tramos: el haz cruza el borde
           // inferior de la marca hacia la derecha (0-30%) y en la esquina se
           // parte en dos: uno sube hasta el tope del sidebar (30-42%) y otro
@@ -1859,7 +1906,7 @@ function Sidebar({ route, setRoute, onOpenCmd, onClose, style, dark = false, hid
             <div aria-hidden="true" style={{ position: "absolute", left: 0, right: 0, bottom: -1, height: 2, overflow: "hidden", pointerEvents: "none" }}>
               <div style={{ position: "absolute", top: 0, width: 64, height: 2, background: "linear-gradient(90deg, transparent, var(--accent), transparent)", animation: "lintaya-sync-h 3.2s linear infinite" }} />
             </div>
-            <span role="status" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>{t("shell.syncing", "Syncing…")}</span>
+            {syncing && <span role="status" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>{t("shell.syncing", "Syncing…")}</span>}
           </>
         )}
       </div>
@@ -2136,19 +2183,10 @@ function Sidebar({ route, setRoute, onOpenCmd, onClose, style, dark = false, hid
       );
     })()}
     {showResizeHandle && (
-      <ResizeHandle onMouseDown={onSidebarResizeStart}>
+      <ResizeHandle onMouseDown={onSidebarResizeStart} title={t("live.stepsEdge", "Drag to resize, click to open or close")}>
         {/* Tramos verticales del haz sobre el borde derecho del handle, que es la línea visible. */}
-        {syncing && <SyncBeamEdge x={{ right: -1 }} />}
+        {sweeping && <SyncBeamEdge x={{ right: -1 }} />}
       </ResizeHandle>
-    )}
-    {compact && !onClose && syncing && (
-      // En modo compacto no hay handle: la línea visible es el borderRight del
-      // propio aside, que recorta (overflow hidden) lo que se dibuje encima.
-      // Un ancla de ancho 0 justo después del aside pone el tramo vertical
-      // sobre ese borde sin quedar recortado.
-      <div aria-hidden="true" style={{ position: "relative", width: 0, flexShrink: 0, pointerEvents: "none" }}>
-        <SyncBeamEdge x={{ left: -2 }} />
-      </div>
     )}
     </>
   );

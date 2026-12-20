@@ -96,6 +96,61 @@ que deja una solicitud en **Approval Center** y devuelve su `approvalId`.
 Lintaya crea el Board, Block o Dashboard solo cuando una persona la aprueba
 ahí. El agente puede seguir la solicitud con `approval_status`.
 
+## Cambiar lo que muestra Lintaya
+
+Un agente también puede manejar la pestaña de Lintaya que estás viendo:
+
+| Herramienta | Qué hace |
+| --- | --- |
+| `screen_list_views` | los módulos, Boards y Dashboards que esa pestaña puede abrir |
+| `screen_show_view` | abre uno de ellos, como `vms` o `dashboard:<id>` |
+| `screen_refresh` | vuelve a leer Boards, Dashboards, conectores o etiquetas |
+
+Cada cambio de vista muestra un aviso con un botón **Volver**. Si tienes trabajo
+abierto (una consola SSH, un editor de Board, Block o Dashboard, un diálogo o
+algo que escribiste en la vista actual), Lintaya te pregunta antes de salir y le
+dice al agente que te preguntó.
+
+Estas herramientas solo navegan y vuelven a leer datos. No pueden hacer clic,
+escribir, aprobar ni leer lo que muestra una vista; `screen_list_views` solo
+devuelve nombres e ids.
+
+Solo escucha una pestaña visible, y si hay varias obedece la última que
+enfocaste. Si no hay ninguna, el agente recibe un error en vez de un éxito. Para
+desactivarlo en un navegador, usa **Ajustes → Navegación → Control de pantalla**.
+
+Por debajo, una pestaña visible mantiene abierto `GET /api/screen/events`
+(Server-Sent Events), y las herramientas llaman a `GET /api/screen` y
+`POST /api/screen/commands`. Un proxy inverso delante de Lintaya no debe retener
+ese flujo en un búfer.
+
+## Ver cómo se construye un Dashboard
+
+Pídele un Dashboard al agente y míralo tomar forma en **Builder → Construcción en
+vivo**. Los Boards aparecen con sus zonas vacías, los Blocks caen en ellas con
+sus datos reales y una lista muestra cada paso. Pide cambios en el chat y los ves
+al momento.
+
+| Herramienta | Qué hace |
+| --- | --- |
+| `draft_sources` | los Blocks en vivo de tus conexiones, y los repositorios o proyectos a los que se pueden limitar |
+| `draft_start` | empieza un borrador y lo abre en tu pantalla |
+| `draft_put_board` | agrega un Board, o cambia su título o su distribución |
+| `draft_put_block` | agrega, cambia o mueve un Block, con contenido escrito o datos en vivo |
+| `draft_remove` | quita un Board o un Block |
+| `draft_get` | vuelve a leer el borrador |
+
+Es un borrador: nada se guarda hasta que pulsas **Crear**, que pide la
+contraseña de aprobación. El agente no tiene
+ninguna herramienta para hacerlo. **Descartar** elimina el borrador. Hay un solo
+borrador a la vez y vive en memoria, así que se pierde al reiniciar el servidor.
+
+El contenido escrito se muestra sin cargar nada de la red, porque todavía no lo
+aprobaste. Sus imágenes aparecen cuando se crea el Dashboard.
+
+Las herramientas llaman a `GET /api/builder/draft` y
+`POST /api/builder/draft/ops`.
+
 ## Seguir al agente desde Lintaya
 
 Cada herramienta tiene un `title` legible (como "Lintaya: Propose a Board") y

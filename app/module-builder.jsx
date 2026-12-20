@@ -341,6 +341,7 @@ function BoardToggleButton({ pressed, onToggle, labelOn, labelOff, titleOn, titl
 
 // ── Editor view — identity/visibility + zone layout + block catalog. ──────
 function PageEditor({ page, catalog, connections = [], onCancel, onSaved }) {
+  window.useScreenHold?.(); // an agent must ask before leaving an open editor (absent under a cached older shell)
   const isNew = !page;
   const [title, setTitle]   = useState(page?.title || "");
   const [icon, setIcon]     = useState(page?.icon || PAGE_ICON_FALLBACK);

@@ -695,6 +695,7 @@ function BlockBuilderAccordionSection({ title, open, onToggle, children }) {
 
 // ── Main wizard ─────────────────────────────────────────────────────────
 function BlockBuilder({ onClose, editing }) {
+  window.useScreenHold?.(); // an agent must ask before leaving an open editor (absent under a cached older shell)
   window.I18N?.useLocale();
   // `editing` con `id` = un custom block real (PUT). `editing` SIN `id` = un
   // block fijo del manifest, precargado desde block-catalog.jsx solo para

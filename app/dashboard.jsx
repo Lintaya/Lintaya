@@ -81,6 +81,7 @@ async function exportDashboardPackage(dashboard) {
 }
 
 function DashboardEditor({ dashboard, boards, onSaved, onCancel }) {
+  window.useScreenHold?.(); // an agent must ask before leaving an open editor (absent under a cached older shell)
   const [title, setTitle] = useState(dashboard?.title || "");
   const [active, setActive] = useState(dashboard?.active !== false);
   const [showInSidebar, setShowInSidebar] = useState(dashboard?.showInSidebar !== false);

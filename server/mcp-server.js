@@ -7,13 +7,18 @@
 //
 // This process holds no database connection and no copy of the action
 // registry — every tool is an HTTP call to the same running Lintaya server
-// the dashboard talks to. Two kinds of tool:
+// the dashboard talks to. Four kinds of tool:
 //   - Hand-written (vCenter, Bitwarden): vcenter_sync and bitwarden_status
 //     call the canonical action endpoint like everything else; the rest
 //     (vcenter_summary, vcenter_list_vms, bitwarden_list_items, ...) are
 //     read-only views with no registry equivalent, so they call the same
 //     read endpoints the dashboard's own pages use (/api/vms-live,
 //     /api/connectors/status, /api/vault/*).
+//   - Screen (screen_list_views, screen_show_view, screen_refresh): open a view
+//     or reload lists in the Lintaya tab the person has in front of them,
+//     through /api/screen (server/routes/screen.js).
+//   - Draft (draft_*): build a Dashboard step by step while the person watches
+//     it in the Live build view, through /api/builder/draft. Saves nothing.
 //   - Generated (every other connector type): one MCP tool per action
 //     returned by GET /api/actions, named "<connectorTypeId>_<actionId>"
 //     (e.g. "gitlab_sync", "outline_delete-document") — built fresh on every
@@ -280,6 +285,15 @@ const HAND_WRITTEN_META = {
   bitwarden_list_items:  { title: "Bitwarden: list vault items", kind: "read" },
   bitwarden_get_password:{ title: "Bitwarden: read a password", kind: "read" },
   search:                { title: "Search Lintaya", kind: "read" },
+  screen_list_views:     { title: "Lintaya: list the views it can open", kind: "read" },
+  screen_show_view:      { title: "Lintaya: open a view on screen", kind: "write" },
+  screen_refresh:        { title: "Lintaya: refresh the screen", kind: "write" },
+  draft_sources:         { title: "Lintaya: list live data for Blocks", kind: "read" },
+  draft_get:             { title: "Lintaya: read the draft", kind: "read" },
+  draft_start:           { title: "Lintaya: start a draft Dashboard", kind: "write" },
+  draft_put_board:       { title: "Lintaya: add or change a draft Board", kind: "write" },
+  draft_put_block:       { title: "Lintaya: add or change a draft Block", kind: "write" },
+  draft_remove:          { title: "Lintaya: remove from the draft", kind: "write" },
 };
 
 const BUILDER_TITLES = {
@@ -416,6 +430,110 @@ const TOOLS = [
       required: ["query"],
     },
   },
+  // ── Screen ───────────────────────────────────────────────────────────────
+  {
+    name: "screen_list_views",
+    description: "List the views (modules, Boards, Dashboards) that can be opened on the Lintaya screen the user is looking at, with the id screen_show_view needs. `connected: false` means no Lintaya tab is visible or the user turned screen control off.",
+    inputSchema: { type: "object", properties: {}, required: [] },
+  },
+  {
+    name: "screen_show_view",
+    description: "Change the Lintaya screen the user is looking at to another view, e.g. \"vms\", \"page:<boardId>\" or \"dashboard:<dashboardId>\". Only navigates: it changes no data and does not return what the view shows. If the user has work open there, Lintaya asks them first and the result is `asked`.",
+    inputSchema: {
+      type: "object",
+      properties: { view: { type: "string", description: "View id from screen_list_views" } },
+      required: ["view"],
+    },
+  },
+  {
+    name: "screen_refresh",
+    description: "Make the Lintaya screen the user is looking at re-read its lists, without leaving the current view. Use it after something was created or changed from outside, so it shows up.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        scope: { type: "string", enum: ["all", "boards", "dashboards", "connectors", "tags"], description: "What to re-read (default all)" },
+      },
+      required: [],
+    },
+  },
+  // ── Draft (Live build) ───────────────────────────────────────────────────
+  {
+    name: "draft_sources",
+    description: "List the connector Blocks with live data that draft_put_block can use, per connection, and the scopes (repositories, projects, collections) each connection can be limited to.",
+    inputSchema: {
+      type: "object",
+      properties: { connectorId: { type: "string", description: "Only this connection, e.g. github" } },
+      required: [],
+    },
+  },
+  {
+    name: "draft_get",
+    description: "Read the current draft: its Boards and Blocks with their ids, and whether the user is deciding on it (approval) or already created it (approval: succeeded). Block content is left out unless asked for.",
+    inputSchema: {
+      type: "object",
+      properties: { includeContent: { type: "boolean", description: "Include the written content of each Block" } },
+      required: [],
+    },
+  },
+  {
+    name: "draft_start",
+    description: "Start a draft Dashboard and open it on the user's screen, so they watch it take shape as you add Boards and Blocks with the other draft_ tools. Prefer this over create_dashboard_bundle when the user wants to see or adjust the result before it exists. Saves nothing: only the user can create it, with the Create button of that view. Titles must be unique in Lintaya.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        title: { type: "string", description: "Dashboard title" },
+        icon: { type: "string", enum: ["grid", "gauge", "server", "layers"], description: "Dashboard icon" },
+        replace: { type: "boolean", description: "Drop a draft that already has work in it. Ask the user first." },
+      },
+      required: ["title"],
+    },
+  },
+  {
+    name: "draft_put_board",
+    description: "Add a Board to the draft, or change one by passing its id in `board`. Zones are numbered left to right, then top to bottom: single 1, columns 2, rows 2, grid 4, priority 3 (one large on the left, two on the right), focus 3 (large and small on top, one wide below). Changing the layout places the Blocks again in order.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        board: { type: "string", description: "Draft Board id, only to change an existing one" },
+        title: { type: "string", description: "Required for a new Board" },
+        icon: { type: "string", enum: ["grid", "gauge", "server", "layers"] },
+        layout: { type: "string", enum: ["single", "columns", "rows", "grid", "priority", "focus"], description: "Default single" },
+      },
+      required: [],
+    },
+  },
+  {
+    name: "draft_put_block",
+    description: "Add a Block to a draft Board, or change or move one by passing its id in `block`. Give either `content` (Markdown or HTML) or `connectorId` + `blockId` for live data (see draft_sources). Images must use https, and show only once the Dashboard is created.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        block: { type: "string", description: "Draft Block id, only to change or move an existing one" },
+        board: { type: "string", description: "Draft Board id. Required for a new Block; with `block`, moves it there" },
+        title: { type: "string", description: "Required for a new Block; unique in Lintaya" },
+        zone: { type: "integer", description: "Zone of the Board, from 1. Default: the first empty one" },
+        content: { type: "string", description: "Full written content" },
+        format: { type: "string", enum: ["md", "html"], description: "Format of content (default md)" },
+        connectorId: { type: "string", description: "Connection id from draft_sources" },
+        blockId: { type: "string", description: "Connector Block id from draft_sources" },
+        scope: { type: "string", description: "Scope id from draft_sources, e.g. one repository; empty for all" },
+        limit: { type: "integer", description: "Items to show, 1 to 100 (default 10)" },
+      },
+      required: [],
+    },
+  },
+  {
+    name: "draft_remove",
+    description: "Remove one Board (with its Blocks) or one Block from the draft. Pass exactly one of the two ids.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        board: { type: "string", description: "Draft Board id" },
+        block: { type: "string", description: "Draft Block id" },
+      },
+      required: [],
+    },
+  },
 ];
 
 // ── Tool handlers ─────────────────────────────────────────────────────────────
@@ -546,6 +664,37 @@ async function handleTool(name, args) {
     return json({ total: results.length, results });
   }
 
+  // ── screen ─────────────────────────────────────────────────────────────────
+  if (name === "screen_list_views") {
+    const { connected, views } = await apiRequest("GET", "/api/screen");
+    return json({ connected, total: views.length, views });
+  }
+  if (name === "screen_show_view") {
+    if (!args.view) return err("view is required.");
+    return screenResult(await apiRequest("POST", "/api/screen/commands", { type: "show", view: args.view }));
+  }
+  if (name === "screen_refresh") {
+    return screenResult(await apiRequest("POST", "/api/screen/commands", { type: "refresh", scope: args.scope }));
+  }
+
+  // ── draft ──────────────────────────────────────────────────────────────────
+  if (name === "draft_sources") return handleDraftSources(args);
+  if (name === "draft_get") {
+    const { draft } = await apiRequest("GET", "/api/builder/draft");
+    return json(draft ? draftSummary(draft, args.includeContent === true) : { draft: null, message: "There is no draft." });
+  }
+  if (Object.hasOwn(DRAFT_OPS, name)) {
+    const { draft } = await apiRequest("POST", "/api/builder/draft/ops", { ...args, op: DRAFT_OPS[name], client: server.getClientVersion?.()?.name || "" });
+    const summary = draftSummary(draft);
+    if (name !== "draft_start") return json(summary);
+    // The draft exists whatever happens here, so a missing screen is news, not a failure.
+    let screen;
+    try {
+      screen = (await apiRequest("POST", "/api/screen/commands", { type: "show", view: "live-build" })).status;
+    } catch (e) { screen = e.message; }
+    return json({ ...summary, screen });
+  }
+
   // ── Builder tools + approval status ───────────────────────────────────────
   if (builderRoutes.has(name)) return handleBuilderTool(builderRoutes.get(name), args);
   if (name === APPROVAL_STATUS_TOOL.name) return handleApprovalStatus(args);
@@ -558,6 +707,54 @@ async function handleTool(name, args) {
   }
 
   return err(`Unknown tool: ${name}`);
+}
+
+// The tab reports what it did with the command. Anything short of "applied" must
+// not read as a success, or the agent will tell the user to look at a view that
+// is not there.
+function screenResult(data) {
+  if (data.status === "applied") return json(data);
+  if (data.status === "asked") {
+    return json({ ...data, message: "The user has work open, so Lintaya is asking them before changing the view. It has not changed yet." });
+  }
+  if (data.status === "unavailable") return err("The screen can no longer open that view. List the views again.");
+  return err("The Lintaya screen did not answer, so the change may not have happened.");
+}
+
+// ── Draft tools (Live build) ─────────────────────────────────────────────────
+const DRAFT_OPS = { draft_start: "start", draft_put_board: "board", draft_put_block: "block", draft_remove: "remove" };
+
+function draftSummary(draft, includeContent = false) {
+  return {
+    title: draft.title,
+    approval: draft.approval,
+    lastStep: draft.steps.at(-1) || null,
+    boards: draft.boards.map(board => ({
+      id: board.id, title: board.title, layout: board.layout,
+      blocks: board.blocks.map(({ content, ...block }) => (includeContent && content !== undefined ? { ...block, content } : block)),
+    })),
+  };
+}
+
+// The same two endpoints the Block editor reads to offer its choices.
+async function handleDraftSources({ connectorId }) {
+  const [blocks, status] = await Promise.all([
+    apiRequest("GET", "/api/home/blocks"),
+    apiRequest("GET", "/api/connectors/status"),
+  ]);
+  const connections = new Map();
+  for (const block of blocks) {
+    if (connectorId && block.connectorId !== connectorId) continue;
+    if (!connections.has(block.connectorId)) {
+      const { projects, collections } = status?.[block.connectorId] || {};
+      connections.set(block.connectorId, {
+        connectorId: block.connectorId, name: block.connectorName, blocks: [],
+        scopes: (projects || collections || []).map(scope => ({ id: String(scope.id), name: scope.path || scope.name })),
+      });
+    }
+    connections.get(block.connectorId).blocks.push({ blockId: block.blockId, title: block.title });
+  }
+  return json({ total: connections.size, connections: [...connections.values()] });
 }
 
 // ── Builder tools (Boards, Blocks, Dashboards) ─────────────────────────────────
@@ -702,6 +899,9 @@ function summarize(name, result) {
   }
   if (name === APPROVAL_STATUS_TOOL.name && data?.status) {
     return { phase: "done", summary: { key: "approvalStatus", text: `The request is ${data.status}.`, vars: { status: data.status } } };
+  }
+  if (data?.status === "asked") {
+    return { phase: "done", summary: { key: "screenAsked", text: "Asked the user first; the view has not changed yet.", vars: {} } };
   }
   const count = countOf(data);
   if (count !== null) {

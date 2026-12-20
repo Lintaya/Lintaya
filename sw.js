@@ -37,6 +37,10 @@ const STATIC_ASSETS = [
   "./app/ssh-logs.jsx",
   "./app/approvals.jsx",
   "./app/agent-activity.jsx",
+  "./app/screen-control.jsx",
+  "./app/agent-icon.jsx",
+  "./assets/agents/claude-code.png",
+  "./app/live-build.jsx",
   "./app/mail.jsx",
   "./app/block-builder.jsx",
   "./app/qr-block.jsx",
@@ -93,6 +97,10 @@ self.addEventListener("fetch", (event) => {
   // an older cache-first worker prevent its own replacement after a restart.
   // Let the browser's service-worker update check reach the server directly.
   if (url.pathname === "/sw.js") return;
+
+  // An event stream never ends, so caching a copy of it would never finish
+  // either. Leave it to the browser.
+  if (url.pathname === "/api/screen/events") return;
 
   // /api/* — network-first con fallback al cache (datos en vivo)
   if (url.pathname.startsWith("/api/")) {

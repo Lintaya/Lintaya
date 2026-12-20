@@ -77,6 +77,9 @@ const assistantTools = require("./core/assistant-tools");
 const { runWriteTool } = assistantTools;
 const { registerAssistantToolRoutes } = require("./routes/assistant-tools");
 const { registerAgentActivityRoutes } = require("./routes/agent-activity");
+const { registerScreenRoutes } = require("./routes/screen");
+const { createBuilderDraft } = require("./core/builder-draft");
+const { registerBuilderDraftRoutes } = require("./routes/builder-draft");
 // AGENT-001 (ADR-011): action registry + REST — see server/core/actions/.
 const { registerActionsRoutes } = require("./routes/actions");
 const { registerApprovalRoutes } = require("./routes/approvals");
@@ -1350,6 +1353,20 @@ registerApprovalRoutes({ app, requireAuth, approvalStore, executeAction, runWrit
 registerAssistantToolRoutes({ app, requireAuth, approvalStore, assistantTools, kvGet, kvGetByPrefix, sendAppError });
 // Live feed of what an external agent is doing, shown beside its transcript.
 registerAgentActivityRoutes({ app, requireAuth, approvalStore, sendAppError });
+// Lets an external agent open a view or reload lists in the tab the person is looking at.
+registerScreenRoutes({ app, requireAuth, sendAppError });
+// A Dashboard an agent builds while the person watches; saved only once approved.
+registerBuilderDraftRoutes({
+  app, requireAuth, approvalStore, sendAppError,
+  describeToolCall: assistantTools.describeToolCall,
+  draft: createBuilderDraft({
+    checkTitles: titles => assistantTools.assertBundleTitles({ kvGet }, titles),
+    checkContent: assistantTools.assertSecureMediaReferences,
+    isConnectorBlock: (connectorId, blockId) => listConnectorBlocks().some(block => block.blockId === blockId
+      && (block.connectorId === connectorId || (getConnectorInstances(block.connectorId) || []).includes(connectorId)))
+      && Boolean(kvGet(`connector-config-${connectorId}`)?.value),
+  }),
+});
 
 // ── AI assistant (multi-provider) ────────────────────────────────────────────
 // Provider settings (/api/settings/ai), /api/chat streaming and the legacy

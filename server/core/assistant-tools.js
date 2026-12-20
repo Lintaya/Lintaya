@@ -169,8 +169,13 @@ const TOOL_DEFS = [
                     title: { type: "string" },
                     format: { type: "string", enum: ["md", "html"] },
                     content: { type: "string", description: "Contenido completo ya redactado" },
+                    connectorId: { type: "string", description: "En vez de content: conector con datos en vivo (de list_connector_blocks)" },
+                    blockId: { type: "string", description: "Block del conector; acompaña a connectorId" },
+                    scope: { type: "string", description: "Opcional, limita los datos a un proyecto o repositorio del conector" },
+                    limit: { type: "number", description: "Cantidad de items de un block de conector; por defecto 10" },
+                    zone: { type: "number", description: "Zona del layoutPreset, desde 1. Si se usa, todos los Blocks del Board deben indicarla" },
                   },
-                  required: ["title", "content"],
+                  required: ["title"],
                 },
               },
             },
@@ -343,6 +348,56 @@ function treeWithBlocksInZones(blockIds, preset = "single") {
   return fill(factory());
 }
 
+// Explicit placement: several Blocks may share a zone and a zone may stay empty.
+function treeWithPlacedBlocks(blockIds, zones, preset) {
+  const factory = ZoneTree.PRESETS[preset];
+  if (!factory) throw new Error("invalid-board-layout-preset");
+  if (zones.some(zone => !Number.isInteger(zone) || zone < 1 || zone > PRESET_ZONE_COUNTS[preset])) throw new Error("invalid-block-zone");
+  let number = 0;
+  const fill = node => {
+    if (node.t !== "z") return { ...node, a: fill(node.a), b: fill(node.b) };
+    number += 1;
+    return { ...node, blocks: blockIds.filter((_, index) => zones[index] === number) };
+  };
+  return fill(factory());
+}
+
+function boardTree(board, blockIds) {
+  const zones = board.blocks.map(block => block.zone);
+  if (zones.every(zone => zone === undefined)) return treeWithBlocksInZones(blockIds, board.layoutPreset);
+  return treeWithPlacedBlocks(blockIds, zones, board.layoutPreset);
+}
+
+// Ids that end up in a URL path when the Block loads its data.
+const CONNECTOR_REF = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
+
+function bundleBlock(block, at) {
+  const common = {
+    title: requiredText(block?.title, `block-title-required-at-${at}`),
+    ...(block.zone !== undefined ? { zone: block.zone } : {}),
+  };
+  if (block.connectorId !== undefined || block.blockId !== undefined) {
+    if (block.content !== undefined) throw new Error(`block-has-content-and-connector-at-${at}`);
+    if (!CONNECTOR_REF.test(block.connectorId || "") || !CONNECTOR_REF.test(block.blockId || "")) throw new Error(`invalid-connector-block-at-${at}`);
+    return { ...common, kind: "connector", connectorId: block.connectorId, blockId: block.blockId, scope: block.scope, limit: block.limit };
+  }
+  const content = requiredText(block.content, `block-content-required-at-${at}`);
+  assertSecureMediaReferences(content);
+  return { ...common, kind: "content", format: block.format === "html" ? "html" : "md", content };
+}
+
+// Also used by the live draft (core/builder-draft.js) on every step.
+function assertBundleTitles({ kvGet }, { title, boardTitles, blockTitles, dashboardId = null }) {
+  if (blockTitles.length > 40) throw new Error("dashboard-bundle-block-limit-exceeded");
+  assertUniqueTitles(boardTitles, "duplicate-board-title-in-bundle");
+  assertUniqueTitles(blockTitles, "duplicate-block-title-in-bundle");
+  const taken = (key, name, exceptId) => (kvGet(key)?.value || [])
+    .some(item => item.id !== exceptId && String(item.title || "").trim().toLocaleLowerCase() === name.toLocaleLowerCase());
+  if (taken("dashboards", title, dashboardId)) throw new Error("dashboard-title-already-exists");
+  if (boardTitles.some(name => taken("module-pages", name))) throw new Error("board-title-already-exists");
+  if (blockTitles.some(name => taken("custom-blocks", name))) throw new Error("block-title-already-exists");
+}
+
 function assertSecureMediaReferences(content) {
   const urls = [];
   const markdownImage = /!\[[^\]]*\]\(([^)\s]+)(?:\s+[^)]*)?\)/g;
@@ -371,41 +426,29 @@ function runCreateDashboardBundle(ctx, args) {
       icon: board.icon,
       showInSidebar: board.showInSidebar === true,
       layoutPreset: board.layoutPreset || "single",
-      blocks: board.blocks.map((block, blockIndex) => {
-        const content = requiredText(block?.content, `block-content-required-at-${boardIndex}-${blockIndex}`);
-        assertSecureMediaReferences(content);
-        return {
-          title: requiredText(block?.title, `block-title-required-at-${boardIndex}-${blockIndex}`),
-          format: block?.format === "html" ? "html" : "md",
-          content,
-        };
-      }),
+      blocks: board.blocks.map((block, blockIndex) => bundleBlock(block, `${boardIndex}-${blockIndex}`)),
     };
   });
 
-  for (const board of boards) treeWithBlocksInZones(board.blocks.map((_, index) => String(index)), board.layoutPreset);
-
-  const allBlockTitles = boards.flatMap(board => board.blocks.map(block => block.title));
-  if (allBlockTitles.length > 40) throw new Error("dashboard-bundle-block-limit-exceeded");
-  assertUniqueTitles(boards.map(board => board.title), "duplicate-board-title-in-bundle");
-  assertUniqueTitles(allBlockTitles, "duplicate-block-title-in-bundle");
+  for (const board of boards) boardTree(board, board.blocks.map((_, index) => String(index)));
 
   const existingDashboards = ctx.kvGet("dashboards")?.value || [];
   const existingBoards = ctx.kvGet("module-pages")?.value || [];
   const existingBlocks = ctx.kvGet("custom-blocks")?.value || [];
-  const sameTitle = (left, right) => String(left || "").trim().toLocaleLowerCase() === right.toLocaleLowerCase();
   const existingDashboard = dashboardId ? existingDashboards.find(item => item.id === dashboardId) : null;
   if (dashboardId && !existingDashboard) throw new Error("dashboard-not-found");
-  if (existingDashboards.some(item => item.id !== dashboardId && sameTitle(item.title, title))) throw new Error("dashboard-title-already-exists");
-  if (boards.some(board => existingBoards.some(item => sameTitle(item.title, board.title)))) throw new Error("board-title-already-exists");
-  if (allBlockTitles.some(blockTitle => existingBlocks.some(item => sameTitle(item.title, blockTitle)))) throw new Error("block-title-already-exists");
+  assertBundleTitles(ctx, {
+    title, dashboardId,
+    boardTitles: boards.map(board => board.title),
+    blockTitles: boards.flatMap(board => board.blocks.map(block => block.title)),
+  });
 
   const createdBlocks = [];
   const createdBoards = [];
   try {
     for (const board of boards) {
       const boardBlocks = board.blocks.map(block => {
-        const created = createCustomBlockRecord(ctx, { kind: "content", ...block });
+        const created = createCustomBlockRecord(ctx, block);
         createdBlocks.push(created);
         return created;
       });
@@ -413,7 +456,7 @@ function runCreateDashboardBundle(ctx, args) {
         title: board.title,
         icon: board.icon,
         showInSidebar: board.showInSidebar,
-        tree: treeWithBlocksInZones(boardBlocks.map(block => block.id), board.layoutPreset),
+        tree: boardTree(board, boardBlocks.map(block => block.id)),
       }));
     }
     const boardIds = createdBoards.map(board => board.id);
@@ -495,4 +538,6 @@ module.exports = {
   runReadTool,
   runWriteTool,
   describeToolCall,
+  assertBundleTitles,
+  assertSecureMediaReferences,
 };

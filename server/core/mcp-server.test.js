@@ -107,3 +107,112 @@ test("MCP generated actions keep connector and action ids inside the connector r
     await close(fakeServer);
   }
 });
+
+test("MCP screen tools only report success when the screen applied the command", async () => {
+  const commands = [];
+  const outcomes = ["applied", "asked", "no-answer"];
+  const fakeServer = http.createServer((req, res) => {
+    const chunks = [];
+    req.on("data", (chunk) => chunks.push(chunk));
+    req.on("end", () => {
+      res.setHeader("Content-Type", "application/json");
+      if (req.url === "/api/screen") {
+        res.end(JSON.stringify({ connected: true, screens: 1, views: [{ id: "home", title: "Home", type: "module" }] }));
+      } else if (req.url === "/api/screen/commands") {
+        const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+        commands.push({ actor: req.headers["x-actor"], ...body });
+        res.end(JSON.stringify({ ...body, status: outcomes.shift() }));
+      } else {
+        res.end("[]");
+      }
+    });
+  });
+  const port = await listen(fakeServer);
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [path.join(__dirname, "..", "mcp-server.js")],
+    cwd: path.join(__dirname, ".."),
+    env: { LINTAYA_API_URL: `http://127.0.0.1:${port}`, LINTAYA_TOKEN: "dummy-token" },
+    stderr: "pipe",
+  });
+  const client = new Client({ name: "mcp-screen-test", version: "1.0.0" });
+  try {
+    await client.connect(transport);
+    const names = (await client.listTools()).tools.map((tool) => tool.name);
+    for (const name of ["screen_list_views", "screen_show_view", "screen_refresh"]) assert.ok(names.includes(name), name);
+
+    const views = await client.callTool({ name: "screen_list_views", arguments: {} });
+    assert.match(views.content.at(-1).text, /"home"/);
+
+    const applied = await client.callTool({ name: "screen_show_view", arguments: { view: "home" } });
+    assert.equal(applied.isError, undefined);
+    const asked = await client.callTool({ name: "screen_show_view", arguments: { view: "home" } });
+    assert.match(asked.content.at(-1).text, /not changed yet/);
+    const silent = await client.callTool({ name: "screen_refresh", arguments: { scope: "boards" } });
+    assert.equal(silent.isError, true);
+    assert.deepEqual(commands, [
+      { actor: "mcp", type: "show", view: "home" },
+      { actor: "mcp", type: "show", view: "home" },
+      { actor: "mcp", type: "refresh", scope: "boards" },
+    ]);
+  } finally {
+    await client.close().catch(() => {});
+    await close(fakeServer);
+  }
+});
+
+test("MCP draft tools send one step each, and starting a draft opens it on screen", async () => {
+  const sent = [];
+  const draft = { title: "D", approval: null, steps: [{ seq: 1, op: "start" }], boards: [
+    { id: "board-1", title: "B", layout: "single", blocks: [{ id: "block-2", title: "K", zone: 1, kind: "content", content: "long text" }] },
+  ] };
+  const fakeServer = http.createServer((req, res) => {
+    const chunks = [];
+    req.on("data", (chunk) => chunks.push(chunk));
+    req.on("end", () => {
+      res.setHeader("Content-Type", "application/json");
+      if (req.method === "POST" && req.url !== "/api/agent-activity") sent.push([req.url, JSON.parse(Buffer.concat(chunks).toString("utf8"))]);
+      if (req.url === "/api/screen/commands") {
+        res.statusCode = 409;
+        res.end(JSON.stringify({ error: "No visible tab" }));
+      } else if (req.url.startsWith("/api/builder/draft")) res.end(JSON.stringify({ draft }));
+      else if (req.url === "/api/home/blocks") res.end(JSON.stringify([{ connectorId: "github", connectorName: "GitHub", blockId: "open-issues", title: "Issues" }]));
+      else if (req.url === "/api/connectors/status") res.end(JSON.stringify({ github: { projects: [{ id: "me/app", path: "me/app" }] } }));
+      else res.end("[]");
+    });
+  });
+  const port = await listen(fakeServer);
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [path.join(__dirname, "..", "mcp-server.js")],
+    cwd: path.join(__dirname, ".."),
+    env: { LINTAYA_API_URL: `http://127.0.0.1:${port}`, LINTAYA_TOKEN: "dummy-token" },
+    stderr: "pipe",
+  });
+  const client = new Client({ name: "mcp-draft-test", version: "1.0.0" });
+  try {
+    await client.connect(transport);
+    await client.listTools();
+    const read = (result) => JSON.parse(result.content.at(-1).text);
+
+    const sources = read(await client.callTool({ name: "draft_sources", arguments: {} }));
+    assert.deepEqual(sources.connections[0].scopes, [{ id: "me/app", name: "me/app" }]);
+
+    const started = await client.callTool({ name: "draft_start", arguments: { title: "D" } });
+    assert.equal(started.isError, undefined, "no visible tab does not undo the draft");
+    await client.callTool({ name: "draft_remove", arguments: { block: "block-2", op: "start" } });
+    assert.deepEqual(sent, [
+      ["/api/builder/draft/ops", { title: "D", op: "start", client: "mcp-draft-test" }],
+      ["/api/screen/commands", { type: "show", view: "live-build" }],
+      ["/api/builder/draft/ops", { block: "block-2", op: "remove", client: "mcp-draft-test" }],
+    ]);
+
+    const brief = read(await client.callTool({ name: "draft_get", arguments: {} }));
+    assert.equal(brief.boards[0].blocks[0].content, undefined);
+    const full = read(await client.callTool({ name: "draft_get", arguments: { includeContent: true } }));
+    assert.equal(full.boards[0].blocks[0].content, "long text");
+  } finally {
+    await client.close().catch(() => {});
+    await close(fakeServer);
+  }
+});
