@@ -11,7 +11,8 @@ const password = "correct approval password";
 test.after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 test("writes a strict salted hash without writing the password", () => {
-  assert.throws(() => writeApprovalPassword(file, "too-short"));
+  assert.throws(() => writeApprovalPassword(file, "7-chars"));
+  assert.doesNotThrow(() => writeApprovalPassword(file, "8 chars!"), "8 characters is the minimum");
   writeApprovalPassword(file, password);
   const raw = fs.readFileSync(file, "utf8");
   assert.equal(raw.includes(password), false);

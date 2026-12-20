@@ -75,7 +75,7 @@ repositorio, en tu propia terminal:
 node server/set-approval-password.js
 ```
 
-El comando pide al menos 12 caracteres y guarda solo un hash con sal en
+El comando pide al menos 8 caracteres y guarda solo un hash con sal en
 server/.lintaya-approval, que Git ignora. Ejecútalo de nuevo para cambiar la
 contraseña. Define LINTAYA_APPROVAL_FILE, tanto para el comando como para el
 servidor, si quieres guardar el archivo en otro lugar. La aplicación pide la

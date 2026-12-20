@@ -74,7 +74,7 @@ terminal:
 node server/set-approval-password.js
 ```
 
-The command asks for at least 12 characters and stores only a salted hash in
+The command asks for at least 8 characters and stores only a salted hash in
 server/.lintaya-approval, which Git ignores. Run it again to change the
 password. Set LINTAYA_APPROVAL_FILE, for both the command and the server, to
 keep the file elsewhere. The app asks for the password when it is needed and
