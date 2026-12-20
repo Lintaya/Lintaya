@@ -3,9 +3,24 @@
 // instead of, routes.js's legacy REST routes; handlers call the exact same
 // client.js functions `POST /:id/test` and `POST /:id/sync` already use, so
 // there is exactly one implementation of GitHub status/sync, not two).
-const { createGithubRepository, dispatchGithubWorkflow, enableGithubDependabot, githubRequest, setGithubActionsVariables, syncGithub } = require("./client");
+const {
+  createGithubRepository,
+  dispatchGithubWorkflow,
+  enableGithubDependabot,
+  githubRepositoryPath,
+  githubRequest,
+  GITHUB_PROJECT_PATTERN,
+  setGithubActionsVariables,
+  syncGithub,
+} = require("./client");
 
 const EMPTY_INPUT_SCHEMA = { type: "object", additionalProperties: false };
+const PROJECT_SCHEMA_PROPERTY = {
+  type: "string",
+  minLength: 1,
+  pattern: GITHUB_PROJECT_PATTERN,
+  description: "Repository as owner/name.",
+};
 
 const STATUS_OUTPUT_SCHEMA = {
   type: "object",
@@ -66,7 +81,7 @@ const APPROVE_PULL_REQUEST_INPUT_SCHEMA = {
   additionalProperties: false,
   required: ["project", "number"],
   properties: {
-    project: { type: "string", minLength: 1, description: "Repository as owner/name." },
+    project: PROJECT_SCHEMA_PROPERTY,
     number: { type: "integer", minimum: 1 },
     body: { type: "string", description: "Optional comment to submit with the approval." },
   },
@@ -94,7 +109,7 @@ const UPDATE_PULL_REQUEST_INPUT_SCHEMA = {
   // dejaria una escritura en el log de actividad que no escribio nada.
   anyOf: [{ required: ["title"] }, { required: ["body"] }],
   properties: {
-    project: { type: "string", minLength: 1, description: "Repository as owner/name." },
+    project: PROJECT_SCHEMA_PROPERTY,
     number: { type: "integer", minimum: 1 },
     title: { type: "string", minLength: 1 },
     body: { type: "string", description: "Full replacement description, not an append." },
@@ -119,7 +134,7 @@ const CREATE_PULL_REQUEST_INPUT_SCHEMA = {
   additionalProperties: false,
   required: ["project", "title", "head", "base"],
   properties: {
-    project: { type: "string", minLength: 1, description: "Repository as owner/name." },
+    project: PROJECT_SCHEMA_PROPERTY,
     title: { type: "string", minLength: 1 },
     // head y base van explicitos y sin valor por defecto. Adivinar la rama
     // destino ("seguro que es main") es como se abre un pull request contra la
@@ -152,7 +167,7 @@ const MERGE_PULL_REQUEST_INPUT_SCHEMA = {
   additionalProperties: false,
   required: ["project", "number"],
   properties: {
-    project: { type: "string", minLength: 1, description: "Repository as owner/name." },
+    project: PROJECT_SCHEMA_PROPERTY,
     number: { type: "integer", minimum: 1 },
     // GitHub llama a esto merge_method. Se deja explicito y con "merge" por
     // defecto porque squash y rebase reescriben la historia de otra forma, y
@@ -193,7 +208,7 @@ const SET_ACTIONS_VARIABLES_INPUT_SCHEMA = {
   additionalProperties: false,
   required: ["project", "variables"],
   properties: {
-    project: { type: "string", minLength: 1, pattern: "^[^/\\s]+/[^/\\s]+$", description: "Repository as owner/name." },
+    project: PROJECT_SCHEMA_PROPERTY,
     variables: {
       type: "object",
       description: "Name → value. Values are visible to anyone who can read the repository settings: never pass credentials here.",
@@ -221,7 +236,7 @@ const RUN_WORKFLOW_INPUT_SCHEMA = {
   additionalProperties: false,
   required: ["project", "workflow", "ref"],
   properties: {
-    project: { type: "string", minLength: 1, pattern: "^[^/\\s]+/[^/\\s]+$", description: "Repository as owner/name." },
+    project: PROJECT_SCHEMA_PROPERTY,
     // A file name inside .github/workflows, or the workflow's numeric id. No
     // slashes: this is a name, not a path someone could steer elsewhere.
     workflow: { type: "string", minLength: 1, pattern: "^(?:[A-Za-z0-9._-]+\\.ya?ml|[0-9]+)$", description: "Workflow file name (deploy.yml) or id." },
@@ -253,7 +268,7 @@ const ENABLE_DEPENDABOT_INPUT_SCHEMA = {
   additionalProperties: false,
   required: ["project"],
   properties: {
-    project: { type: "string", minLength: 1, pattern: "^[^/\\s]+/[^/\\s]+$", description: "Repository as owner/name." },
+    project: PROJECT_SCHEMA_PROPERTY,
     securityUpdates: { type: "boolean", description: "Also let Dependabot open PRs for vulnerable dependencies (default true)." },
   },
 };
@@ -344,7 +359,7 @@ function registerGithubActions({
       const review = await request(
         cfg.baseUrl,
         cfg.token,
-        `/repos/${input.project}/pulls/${input.number}/reviews`,
+        `${githubRepositoryPath(input.project)}/pulls/${input.number}/reviews`,
         "POST",
         { event: "APPROVE", ...(input.body ? { body: input.body } : {}) },
       );
@@ -378,7 +393,7 @@ function registerGithubActions({
       const resultado = await request(
         cfg.baseUrl,
         cfg.token,
-        `/repos/${input.project}/pulls/${input.number}/merge`,
+        `${githubRepositoryPath(input.project)}/pulls/${input.number}/merge`,
         "PUT",
         {
           merge_method: input.method || "merge",
@@ -411,7 +426,7 @@ function registerGithubActions({
       const created = await request(
         cfg.baseUrl,
         cfg.token,
-        `/repos/${input.project}/pulls`,
+        `${githubRepositoryPath(input.project)}/pulls`,
         "POST",
         {
           title: input.title,
@@ -453,7 +468,7 @@ function registerGithubActions({
       const updated = await request(
         cfg.baseUrl,
         cfg.token,
-        `/repos/${input.project}/pulls/${input.number}`,
+        `${githubRepositoryPath(input.project)}/pulls/${input.number}`,
         "PATCH",
         {
           ...(input.title !== undefined ? { title: input.title } : {}),

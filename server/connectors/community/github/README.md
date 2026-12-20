@@ -83,6 +83,9 @@ submits `POST /repos/{project}/pulls/{number}/reviews` with
 It is **not** `destructive` — nothing is deleted and an approval can be
 withdrawn from GitHub — so it does not go through the Approval Center.
 
+In this and every other action below, `project` must be a plain `owner/name`;
+anything else is refused with `400` before GitHub is called.
+
 GitHub answers `422` when the token's own account authored the pull request:
 nobody approves their own. The connector does not try to predict that (it would
 cost an extra call on every open) and lets the provider's message through.

@@ -5,6 +5,15 @@ const {
 } = require("../../sdk");
 
 const DEFAULT_BASE_URL = "https://api.github.com";
+const GITHUB_PROJECT_PATTERN = "^(?!\\.{1,2}/)[A-Za-z0-9_.-]+/(?!\\.{1,2}$)[A-Za-z0-9_.-]+$";
+
+// The value picks the endpoint, and an action's effect was assigned for one endpoint.
+function githubRepositoryPath(project) {
+  if (typeof project !== "string" || !new RegExp(GITHUB_PROJECT_PATTERN).test(project)) {
+    throw new Error("project must be a repository in owner/name form");
+  }
+  return `/repos/${project}`;
+}
 
 function buildGithubUrl(baseUrl, apiPath) {
   return buildHttpUrl(baseUrl || DEFAULT_BASE_URL, apiPath);
@@ -327,7 +336,7 @@ async function setGithubActionsVariables(cfg, input, options = {}) {
   const request = options.request || githubRequest;
   const project = String(input?.project || "").trim();
   if (!project) throw new Error("project is required");
-  const base = `/repos/${project}/actions/variables`;
+  const base = `${githubRepositoryPath(project)}/actions/variables`;
   const created = [];
   const updated = [];
   for (const [name, value] of Object.entries(input?.variables || {})) {
@@ -362,7 +371,7 @@ async function dispatchGithubWorkflow(cfg, input, options = {}) {
   const body = { ref, return_run_details: true };
   if (input?.inputs && Object.keys(input.inputs).length) body.inputs = input.inputs;
   const response = await request(cfg.baseUrl, cfg.token,
-    `/repos/${project}/actions/workflows/${encodeURIComponent(workflow)}/dispatches`, "POST", body);
+    `${githubRepositoryPath(project)}/actions/workflows/${encodeURIComponent(workflow)}/dispatches`, "POST", body);
   const details = response && typeof response === "object" ? response : {};
   return {
     project,
@@ -385,7 +394,7 @@ async function enableGithubDependabot(cfg, input, options = {}) {
   const request = options.request || githubRequest;
   const project = String(input?.project || "").trim();
   if (!project) throw new Error("project is required");
-  const base = `/repos/${project}`;
+  const base = githubRepositoryPath(project);
   await request(cfg.baseUrl, cfg.token, `${base}/vulnerability-alerts`, "PUT");
   const securityUpdates = input?.securityUpdates !== false;
   if (securityUpdates) await request(cfg.baseUrl, cfg.token, `${base}/automated-security-fixes`, "PUT");
@@ -394,10 +403,12 @@ async function enableGithubDependabot(cfg, input, options = {}) {
 
 module.exports = {
   DEFAULT_BASE_URL,
+  GITHUB_PROJECT_PATTERN,
   dispatchGithubWorkflow,
   enableGithubDependabot,
   buildGithubUrl,
   createGithubRepository,
+  githubRepositoryPath,
   setGithubActionsVariables,
   githubRequest,
   normalizeGithubRunStatus,

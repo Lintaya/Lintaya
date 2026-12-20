@@ -4,7 +4,12 @@ const test = require("node:test");
 const {
   buildGithubUrl,
   createGithubRepository,
+  dispatchGithubWorkflow,
+  enableGithubDependabot,
+  GITHUB_PROJECT_PATTERN,
+  githubRepositoryPath,
   normalizeGithubRunStatus,
+  setGithubActionsVariables,
   syncGithub,
 } = require("./client");
 
@@ -13,6 +18,55 @@ test("preserves the GitHub Enterprise /api/v3 base path", () => {
     buildGithubUrl("https://github.example.test/api/v3", "/user/repos?page=2").toString(),
     "https://github.example.test/api/v3/user/repos?page=2",
   );
+});
+
+test("githubRepositoryPath accepts plain owner/name repository values", () => {
+  assert.equal(typeof GITHUB_PROJECT_PATTERN, "string");
+  for (const project of ["octo/lintaya", "my-org/repo.name", "user_name/.github", "o/..repo"]) {
+    assert.equal(githubRepositoryPath(project), "/repos/" + project);
+  }
+});
+
+test("githubRepositoryPath rejects endpoint-steering project values", () => {
+  for (const project of [
+    "owner/repo/merges?",
+    "owner/repo\\pulls\\5\\merge?",
+    "owner/repo?x=1",
+    "owner/repo#x",
+    "owner/repo%2Fmerges",
+    "../user",
+    "owner/..",
+    "./repo",
+    "owner/.",
+    "owner",
+    "owner/repo/extra",
+    " owner/repo",
+    "owner/repo\n",
+  ]) {
+    assert.throws(
+      () => githubRepositoryPath(project),
+      (error) => error instanceof Error && /owner\/name/.test(error.message),
+      JSON.stringify(project),
+    );
+  }
+});
+
+test("project-taking client actions reject a bad project before calling GitHub", async () => {
+  const cases = [
+    ["setGithubActionsVariables", setGithubActionsVariables, { project: "owner/repo/merges?", variables: { NAME: "value" } }],
+    ["dispatchGithubWorkflow", dispatchGithubWorkflow, { project: "owner/repo/merges?", workflow: "deploy.yml", ref: "main" }],
+    ["enableGithubDependabot", enableGithubDependabot, { project: "owner/repo/merges?" }],
+  ];
+
+  for (const [name, action, input] of cases) {
+    let requested = false;
+    await assert.rejects(
+      () => action(CFG, input, { request: async () => { requested = true; } }),
+      (error) => error instanceof Error && /owner\/name/.test(error.message),
+      name,
+    );
+    assert.equal(requested, false, name + " must reject before calling GitHub");
+  }
 });
 
 test("normalizes GitHub Actions status and conclusion", () => {

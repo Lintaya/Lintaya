@@ -21,6 +21,9 @@ Semantic Versioning, beginning with prereleases before the first stable release.
   that MCP clients can otherwise only propose through the Approval Center.
 - A WebSocket upgrade with an invalid request target is refused instead of
   stopping the server. It was reachable without a token.
+- GitHub actions accept only a plain `owner/name` as their project. A crafted
+  value could turn a write action, such as opening a pull request, into a merge
+  that skipped the Approval Center.
 - A first deploy no longer comes up holding a credential that is published in
   this repository. The app used to hand itself the token `dev-token` on
   `http://localhost:3000` and write it over whatever was in storage, so that

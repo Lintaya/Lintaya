@@ -13,14 +13,14 @@ function makeKv(seed = {}) {
   };
 }
 
-function setup({ seed = {}, request, sync } = {}) {
+function setup({ seed = {}, request, sync, approvalStore } = {}) {
   const registry = createActionRegistry();
   registerGithubActions({ registry, request, sync, now: () => 0, isoNow: () => "2026-08-25T00:00:00.000Z" });
   const { kvGet, kvSet } = makeKv(seed);
   const logs = [];
   const connectorLog = (id, level, msg, meta) => logs.push({ id, level, msg, meta });
   const resolveConnectorType = (id) => (id.startsWith("github") ? "github" : id);
-  const executeAction = createActionExecutor({ registry, kvGet, kvSet, connectorLog, resolveConnectorType });
+  const executeAction = createActionExecutor({ registry, kvGet, kvSet, connectorLog, resolveConnectorType, approvalStore });
   return { executeAction, kvGet, kvSet, logs, registry };
 }
 
@@ -110,6 +110,106 @@ test("registerGithubActions registers exactly its ten actions, all under connect
   // Fusionar reescribe la rama destino y no se deshace con un clic: es la unica
   // destructiva del conector, y eso es lo que la manda al Approval Center.
   assert.equal(registry.getAction("github", "merge-pull-request").effect, "destructive");
+});
+
+test("github actions reject every unsafe project value before GitHub or Approval Center", async () => {
+  const invalidProjects = [
+    "owner/repo/merges?",
+    "owner/repo\\pulls\\5\\merge?",
+    "owner/repo?x=1",
+    "owner/repo#x",
+    "owner/repo%2Fmerges",
+    "../user",
+    "owner/..",
+    "./repo",
+    "owner/.",
+    "owner",
+    "owner/repo/extra",
+    " owner/repo",
+    "owner/repo\n",
+  ];
+  const actionInputs = {
+    "approve-pull-request": { number: 10 },
+    "update-pull-request": { number: 10, title: "updated" },
+    "create-pull-request": { title: "new", head: "fix", base: "main" },
+    "merge-pull-request": { number: 10 },
+    "set-actions-variables": { variables: { SITE_BUCKET: "site" } },
+    "run-workflow": { workflow: "deploy.yml", ref: "main" },
+    "enable-dependabot": {},
+  };
+
+  for (const [actionId, rest] of Object.entries(actionInputs)) {
+    for (const project of invalidProjects) {
+      let requested = 0;
+      let approvals = 0;
+      const { executeAction, logs } = setup({
+        seed: { "connector-config-github": { baseUrl: "https://api.github.com", token: "t" } },
+        request: async () => { requested += 1; return null; },
+        approvalStore: {
+          request: () => { approvals += 1; return { id: "approval-1" }; },
+        },
+      });
+
+      await assert.rejects(
+        () => executeAction({ connectionId: "github", actionId, input: { project, ...rest } }),
+        (error) => error.status === 400 && error.message === "invalid-input",
+        actionId + " must reject " + JSON.stringify(project) + " with HTTP 400",
+      );
+      assert.equal(requested, 0, actionId + " must not call GitHub for " + JSON.stringify(project));
+      assert.equal(approvals, 0, actionId + " must not create an approval for " + JSON.stringify(project));
+      assert.equal(logs.length, 0, actionId + " must not log a rejected input");
+    }
+  }
+});
+
+test("github actions continue to accept legitimate repository names", async () => {
+  const projects = ["octo/lintaya", "my-org/repo.name", "user_name/.github", "o/..repo"];
+  const actionInputs = {
+    "approve-pull-request": { number: 10 },
+    "update-pull-request": { number: 10, title: "updated" },
+    "create-pull-request": { title: "new", head: "fix", base: "main" },
+    "merge-pull-request": { number: 10 },
+    "set-actions-variables": { variables: { SITE_BUCKET: "site" } },
+    "run-workflow": { workflow: "deploy.yml", ref: "main" },
+    "enable-dependabot": {},
+  };
+
+  for (const project of projects) {
+    for (const [actionId, rest] of Object.entries(actionInputs)) {
+      const calls = [];
+      const approvalStore = {
+        consume: () => {},
+        finish: () => {},
+      };
+      const { executeAction } = setup({
+        seed: { "connector-config-github": { baseUrl: "https://api.github.com", token: "t" } },
+        request: async (baseUrl, token, path, method) => {
+          calls.push({ path, method });
+          if (actionId === "approve-pull-request") {
+            return { id: 99, state: "APPROVED", user: { login: "reviewer" } };
+          }
+          if (actionId === "update-pull-request") return { number: 10, title: "updated" };
+          if (actionId === "create-pull-request") {
+            return { number: 11, title: "new", state: "open", draft: false, head: { ref: "fix" }, base: { ref: "main" } };
+          }
+          if (actionId === "merge-pull-request") return { merged: true };
+          if (actionId === "run-workflow") return { workflow_run_id: 1, html_url: "https://github.com/example/run/1" };
+          return null;
+        },
+        approvalStore,
+      });
+
+      const result = await executeAction({
+        connectionId: "github",
+        actionId,
+        input: { project, ...rest },
+        ...(actionId === "merge-pull-request" ? { approvalId: "approval-1" } : {}),
+      });
+      assert.equal(result.ok, true, actionId + " must accept " + project);
+      assert.ok(calls.length > 0, actionId + " must reach the handler for " + project);
+      assert.ok(calls.every((call) => call.path.startsWith("/repos/" + project + "/")));
+    }
+  }
 });
 
 test("github.merge-pull-request is destructive: the first call stays pending and never reaches GitHub", async () => {
