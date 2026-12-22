@@ -145,8 +145,14 @@ contraseña de aprobación. El agente no tiene
 ninguna herramienta para hacerlo. **Descartar** elimina el borrador. Hay un solo
 borrador a la vez y vive en memoria, así que se pierde al reiniciar el servidor.
 
-El contenido escrito se muestra sin cargar nada de la red, porque todavía no lo
-aprobaste. Sus imágenes aparecen cuando se crea el Dashboard.
+El contenido escrito no carga nada de la red al principio. Las imágenes muestran
+marcadores con su descripción y host. Encima de las pestañas de los Boards, un
+aviso cuenta las imágenes ocultas de todos los Boards y enumera sus hosts.
+**Aceptar y cargar imágenes** permite cargar esas URL exactas antes de aprobar
+el borrador, contactando sitios externos sin enviar el token de la API ni un
+referente. La aceptación solo vive en la memoria de esta vista para este
+borrador; las URL nuevas o modificadas requieren aceptar otra vez. Un sitio
+aceptado puede redirigir a otro host. Esto no aprueba ni crea el Dashboard. El video y el audio siguen deshabilitados.
 
 Las herramientas llaman a `GET /api/builder/draft` y
 `POST /api/builder/draft/ops`.

@@ -139,8 +139,14 @@ approval password. The agent has no tool to do that.
 **Discard** drops the draft. There is one draft at a time, kept in memory, so
 restarting the server loses it.
 
-Written content is shown without loading anything from the network, because you
-have not approved it yet. Its images appear once the Dashboard is created.
+Written content initially loads nothing from the network. Images have placeholders
+with their description and host. Above the Board tabs, a notice counts hidden
+images across all Boards and lists their hosts. **Accept and load images** lets
+those exact image URLs load before you approve the draft, contacting external
+sites without sending the API token or a referrer. Acceptance stays only in this
+view's memory for this draft; new or changed image URLs need acceptance again.
+An accepted site can
+redirect to another host. It does not approve or create the Dashboard. Video and audio remain disabled.
 
 The tools call `GET /api/builder/draft` and `POST /api/builder/draft/ops`.
 

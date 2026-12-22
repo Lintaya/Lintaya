@@ -82,6 +82,9 @@ Semantic Versioning, beginning with prereleases before the first stable release.
 
 ### Changed
 
+- Live build shows image placeholders and a notice listing external hosts; users
+  can accept the draft's exact image URLs before creating the Dashboard.
+
 - Home's two zones are separated by the same handle the Dashboard uses, and at
   the same distance. The zones sat 44 px apart — the grid added its own gap on
   each side of the 12 px handle — against the Dashboard's 12 px, and blocks

@@ -34,11 +34,68 @@
     );
   }
 
-  // Written content is shown before anyone approved it, so it must not be able
-  // to reach the network: an image URL alone could carry data out. It renders
-  // in a frame without scripts whose policy loads nothing. Saved Blocks use the
-  // normal renderer, with their images.
-  function DraftContent({ format, content, title }) {
+  // Both the notice and the frames use this inert, sanitized representation.
+  // No element from it is ever attached to the parent document.
+  function prepareDraftContent(html, baseUrl) {
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    doc.querySelectorAll("script, style, link, base, meta, iframe, object, embed, template, video, audio, source, image, use, feImage, animate, set, animateMotion, animateTransform, input[type='image' i]").forEach(node => node.remove());
+    const images = [];
+    doc.body.querySelectorAll("*").forEach(node => {
+      const isImage = node.namespaceURI === "http://www.w3.org/1999/xhtml" && node.localName === "img";
+      const src = isImage ? node.getAttribute("src") : null;
+      for (const attr of [...node.attributes]) {
+        if (/^(?:src|srcset|imagesrcset|poster|background|href|.*:href|action|formaction|data|codebase|ping)$/i.test(attr.name)
+          || /^on/i.test(attr.name) || (attr.name !== "alt" && attr.name !== "title" && /url\s*\(|image-set\s*\(|\\/i.test(attr.value))) node.removeAttribute(attr.name);
+      }
+      if (!isImage) return;
+      let url = null;
+      try {
+        const resolved = src?.trim() ? new URL(src, baseUrl) : null;
+        if (resolved && /^(?:http|https):$/.test(resolved.protocol)) url = resolved.href;
+      } catch { /* invalid and non-HTTP sources remain placeholders */ }
+      if (url) node.setAttribute("src", url);
+      images.push({ url, host: url ? new URL(url).host : "", alt: node.getAttribute("alt") || "" });
+    });
+    return { html: doc.body.innerHTML, images };
+  }
+
+  function rewriteDraftContent(prepared, acceptedUrls, placeholderText) {
+    const doc = new DOMParser().parseFromString(prepared.html, "text/html");
+    const sources = [];
+    doc.querySelectorAll("img").forEach((node, index) => {
+      const image = prepared.images[index];
+      if (image?.url && acceptedUrls.has(image.url)) {
+        sources.push(image.url);
+        // The parent installs load/error listeners before assigning this URL.
+        node.removeAttribute("src");
+        node.setAttribute("referrerpolicy", "no-referrer");
+        node.removeAttribute("loading");
+        // Makes the document differ when one accepted URL replaces another, so
+        // the frame reloads instead of keeping the previous image.
+        node.setAttribute("data-draft-src", image.url);
+      } else {
+        const placeholder = doc.createElement("span");
+        placeholder.className = "draft-image-placeholder";
+        placeholder.textContent = placeholderText(image || { alt: "", host: "" });
+        node.replaceWith(placeholder);
+      }
+    });
+    return { html: doc.body.innerHTML, hasAcceptedImage: sources.length > 0, sources };
+  }
+
+  function prepareDraft(draft, baseUrl) {
+    const blocks = new Map();
+    for (const board of draft?.boards || []) {
+      for (const block of board.blocks) {
+        if (block.kind !== "content") continue;
+        const raw = block.format === "html" ? block.content : window.marked ? window.marked.parse(block.content) : window.renderMarkdown(block.content);
+        blocks.set(block, prepareDraftContent(window.sanitizeContentHtml(raw), baseUrl));
+      }
+    }
+    return { blocks, images: [...blocks.values()].flatMap(block => block.images).filter(image => image.url) };
+  }
+
+  function DraftContent({ prepared, acceptedUrls, title }) {
     const frame = useRef(null);
     const [height, setHeight] = useState(60);
     const measure = () => setHeight(frame.current?.contentDocument?.body?.scrollHeight || 60);
@@ -48,41 +105,52 @@
       observer.observe(frame.current);
       return () => observer.disconnect();
     }, []);
-    const hasMedia = /!\[[^\]]*\]\(|<(?:img|video|audio|picture)\b/i.test(content);
+    const locale = window.I18N?.getLocale?.();
+    const rewritten = useMemo(() => rewriteDraftContent(prepared, acceptedUrls, image => lbt("live.imagePlaceholder", "Hidden image: {alt} ({host})", {
+        alt: image.alt || lbt("live.imageNoAlt", "No description"), host: image.host || lbt("live.imageUnsupported", "Unsupported image URL"),
+      })), [prepared, acceptedUrls, locale]);
     const doc = useMemo(() => {
-      const raw = format === "html" ? content : window.marked ? window.marked.parse(content) : window.renderMarkdown(content);
       const css = getComputedStyle(document.documentElement);
       const v = name => css.getPropertyValue(name).trim();
       return `<!doctype html><html><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'${rewritten.hasAcceptedImage ? '; img-src http: https:' : ''}">
+<meta name="referrer" content="no-referrer">
 <style>
 :root { --accent: ${v("--accent")}; --fg: ${v("--fg")}; --muted: ${v("--muted")}; --muted-fg: ${v("--muted-fg")}; --border: ${v("--border")}; --surface: ${v("--surface")}; }
 html { overflow: hidden; } body { margin: 0; font: 12.5px/1.65 ${v("--font-sans") || "system-ui, sans-serif"}; color: var(--fg); overflow-wrap: anywhere; }
 h1, h2, h3, h4 { line-height: 1.3; margin: .9em 0 .35em; } h1 { font-size: 1.3em; } h2 { font-size: 1.18em; } h3 { font-size: 1.06em; }
 body > :first-child { margin-top: 0; } body > :last-child { margin-bottom: 0; } p, ul, ol { margin: .45em 0; } ul, ol { padding-left: 1.3em; }
-a { color: var(--accent); } code { background: var(--muted); padding: .1em .35em; border-radius: 4px; }
+a { color: var(--accent); text-decoration: underline; } code { background: var(--muted); padding: .1em .35em; border-radius: 4px; }
 pre { background: var(--muted); padding: 10px 12px; border-radius: 8px; overflow: auto; }
 table { border-collapse: collapse; } th, td { border: 1px solid var(--border); padding: 4px 8px; }
 blockquote { margin: .5em 0; padding: 2px 12px; color: var(--muted-fg); border-left: 3px solid var(--border); }
-img, video, audio { display: none; }
-</style></head><body>${window.sanitizeContentHtml(raw)}</body></html>`;
-    }, [format, content]);
+img { max-width: 100%; height: auto; } video, audio { display: none; }
+.draft-image-placeholder { display: inline-block; padding: 8px 10px; border: 1px dashed var(--border); border-radius: 6px; color: var(--muted-fg); background: var(--muted); }
+</style></head><body>${rewritten.html}</body></html>`;
+    }, [rewritten]);
+    const loadImages = () => {
+      frame.current?.contentDocument?.querySelectorAll("img").forEach((image, index) => {
+        image.addEventListener("load", measure);
+        image.addEventListener("error", measure);
+        if (rewritten.sources[index]) image.src = rewritten.sources[index];
+      });
+      measure();
+    };
     return (
       <div style={{ padding: 14 }}>
         {/* allow-same-origin only lets this page measure the frame; scripts stay off. */}
-        <iframe ref={frame} title={title} sandbox="allow-same-origin" srcDoc={doc} tabIndex={-1}
-          onLoad={measure}
+        <iframe ref={frame} title={title} sandbox="allow-same-origin" referrerPolicy="no-referrer" srcDoc={doc} tabIndex={-1}
+          onLoad={loadImages}
           style={{ display: "block", width: "100%", height, border: 0, pointerEvents: "none", background: "transparent" }} />
-        {hasMedia && <div style={{ marginTop: 8, fontSize: 11, color: "var(--muted-fg)" }}>{lbt("live.media", "Images appear once the Dashboard is created.")}</div>}
       </div>
     );
   }
 
-  function DraftBlock({ block }) {
+  function DraftBlock({ block, prepared, acceptedUrls }) {
     if (block.kind === "content") {
       return (
         <window.Panel title={block.title} contentScroll fillHeight={false} contentScrollLabel={block.title}>
-          <DraftContent format={block.format} content={block.content} title={block.title} />
+          <DraftContent prepared={prepared} acceptedUrls={acceptedUrls} title={block.title} />
         </window.Panel>
       );
     }
@@ -90,7 +158,7 @@ img, video, audio { display: none; }
     return <window.ConnectorBlockPanel block={block} panelProps={{ contentScroll: true, fillHeight: false, contentScrollLabel: block.title }} />;
   }
 
-  function DraftBoard({ board, isMobile, freshId, building, client }) {
+  function DraftBoard({ board, isMobile, freshId, building, client, preparedDraft, acceptedUrls }) {
     const zones = useMemo(() => window.ZoneTree.flatten(window.ZoneTree.PRESETS[board.layout]()).zones, [board.layout]);
     // Where the next Block lands unless the agent picks another zone.
     const next = building ? zones.find(zone => !board.blocks.some(block => block.zone === zone.n))?.n : null;
@@ -112,7 +180,7 @@ img, video, audio { display: none; }
               {blocks.map(block => (
                 <div key={block.id} className="live-build-block" data-fresh={block.id === freshId || undefined}
                   style={{ borderRadius: 10, minHeight: 0, display: "flex", flexDirection: "column" }}>
-                  <DraftBlock block={block} />
+                  <DraftBlock block={block} prepared={preparedDraft.blocks.get(block)} acceptedUrls={acceptedUrls} />
                 </div>
               ))}
             </section>
@@ -136,6 +204,12 @@ img, video, audio { display: none; }
   function LiveBuildView({ isMobile, onNavigate }) {
     window.I18N?.useLocale?.();
     const [draft, setDraft] = useState(undefined); // undefined: loading, null: none
+    const [imageAcceptance, setImageAcceptance] = useState({ draftId: null, urls: [] });
+    const preparedDraft = useMemo(() => prepareDraft(draft, document.baseURI), [draft]);
+    const acceptedUrls = useMemo(() => new Set(imageAcceptance.draftId === draft?.id ? imageAcceptance.urls : []), [imageAcceptance, draft?.id]);
+    useEffect(() => { setImageAcceptance({ draftId: draft?.id, urls: [] }); }, [draft?.id]);
+    const hiddenImages = preparedDraft.images.filter(image => !acceptedUrls.has(image.url));
+    const hiddenHosts = [...new Set(hiddenImages.map(image => image.host))];
     const [loadError, setLoadError] = useState("");
     const [boardId, setBoardId] = useState(null);
     const [busy, setBusy] = useState(false);
@@ -455,6 +529,16 @@ img, video, audio { display: none; }
             </div>
           )}
           {(error || loadError) && <div role="alert" style={{ color: "var(--err)", fontSize: 12.5 }}>{error || loadError}</div>}
+          {!created && hiddenImages.length > 0 && (
+            <div role="note" style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "flex-start", padding: "12px 14px", border: "1px solid color-mix(in srgb, var(--warn) 45%, var(--border))", background: "color-mix(in srgb, var(--warn) 8%, var(--surface))", borderRadius: 8, fontSize: 12.5, lineHeight: 1.5 }}>
+              <div style={{ flex: "1 1 220px", minWidth: 0, overflowWrap: "anywhere" }}>
+                <div style={{ fontWeight: 600 }}>{lbt("live.imagesHidden", "Images hidden in this draft: {n}", { n: hiddenImages.length })}</div>
+                <div style={{ color: "var(--muted-fg)" }}>{lbt("live.imagesHelp", "Loading them contacts external sites before the draft is approved.")}</div>
+                <div>{lbt("live.imageHosts", "Hosts: {hosts}", { hosts: hiddenHosts.join(", ") })}</div>
+              </div>
+              <button type="button" style={buttonStyle(false)} onClick={() => setImageAcceptance({ draftId: draft.id, urls: [...new Set(preparedDraft.images.map(image => image.url))] })}>{lbt("live.imagesAccept", "Accept and load images")}</button>
+            </div>
+          )}
 
           <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 10 }}>
             <div style={{ display: "flex", gap: 6, overflowX: "auto", flexShrink: 0 }}>
@@ -466,7 +550,7 @@ img, video, audio { display: none; }
               ))}
             </div>
             {board
-              ? <DraftBoard key={board.id} board={board} isMobile={isMobile} freshId={freshId} building={building} client={draft.client} />
+              ? <DraftBoard key={board.id} board={board} isMobile={isMobile} freshId={freshId} building={building} client={draft.client} preparedDraft={preparedDraft} acceptedUrls={acceptedUrls} />
               : <div className={building ? "live-build-next" : undefined} style={{ flex: 1, minHeight: 200, display: "grid", placeContent: "center", justifyItems: "center", gap: 10, border: "1.5px dashed var(--border)", borderRadius: 10, color: "var(--muted-fg)", fontSize: 13 }}>{building && window.AgentIcon && <window.AgentIcon client={draft.client} size={84} />}{missing}</div>}
           </div>
         </div>

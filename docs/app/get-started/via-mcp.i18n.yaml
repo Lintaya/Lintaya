@@ -2,5 +2,5 @@
 # After confirming both documents say the same thing, refresh with:
 # node scripts/verify-translation-pairing.mjs --write docs/app/get-started/via-mcp.md
 
-docs/app/get-started/via-mcp.md: f84f53bf83948cb582d1636001e8a40e610401b7
-docs/app/get-started/via-mcp.es.md: 55d32d8b3e0e3c5f3662855d813d0f8a35d9145e
+docs/app/get-started/via-mcp.md: 0530893caaed44ccbc7006e3da39d67f5d9563ff
+docs/app/get-started/via-mcp.es.md: d06766a91fcc8765e4b4db5076a388cc570e03b9
