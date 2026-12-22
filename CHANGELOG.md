@@ -9,6 +9,9 @@ Semantic Versioning, beginning with prereleases before the first stable release.
 
 ### Security
 
+- The Bitwarden CLI now runs with patched copies of koa, papaparse and parse5
+  (GHSA-hmmp-q352-cg4j, GHSA-2m3w-6mh6-8j3w, GHSA-wp8c-jm64-5g84). On Node.js 22
+  the server needs 22.12 or later.
 - The bundled Mermaid is now 10.9.8. The previous 10.9.1 wrote sequence-diagram
   labels into the page before sanitizing them (CVE-2025-54881), so a diagram in
   a repository, an Outline document or an imported workspace package could run

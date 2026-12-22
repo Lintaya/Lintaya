@@ -11,7 +11,7 @@ privado por LAN/VPN. No despliega un servicio público multi-tenant. Lee
 | Requisito | Por qué se necesita |
 |---|---|
 | Git | Obtener y actualizar el código fuente. |
-| Node.js 22 o 24 | Ejecutar el servidor y CLI; Node 24 es preferido. |
+| Node.js 22.12+ o 24 | Ejecutar el servidor y CLI; Node 24 es preferido. |
 | npm | Instalar las dependencias incluidas del servidor. |
 | Docker (opcional) | Ejecutar un servicio Bitwarden autoalojado. |
 | Acceso de red (opcional) | Llegar a sistemas configurados mediante conectores. |

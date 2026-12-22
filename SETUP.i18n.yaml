@@ -2,5 +2,5 @@
 # After confirming both documents say the same thing, refresh with:
 # node scripts/verify-translation-pairing.mjs --write SETUP.md
 
-SETUP.md: bd8bec4680ba6ee47ade861bd4ff28c6b3ba98bb
-SETUP.es.md: c7e79bdddc1e698b4ec058e66706a057ab2e518c
+SETUP.md: b0d5edf6db30f66a852a69698446ea934316fd00
+SETUP.es.md: a6e61c483815cc7b4eec0f4b22fd80db09673d36

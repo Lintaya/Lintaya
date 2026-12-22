@@ -11,7 +11,7 @@ deployment. It does not deploy a public multi-tenant service. Read
 | Requirement | Why it is needed |
 |---|---|
 | Git | Obtain and update the source. |
-| Node.js 22 or 24 | Run the server and CLI; Node 24 is preferred. |
+| Node.js 22.12+ or 24 | Run the server and CLI; Node 24 is preferred. |
 | npm | Install the committed server dependencies. |
 | Docker (optional) | Run a self-hosted Bitwarden service. |
 | Network access (optional) | Reach systems configured through connectors. |
