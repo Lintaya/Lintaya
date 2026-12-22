@@ -1391,6 +1391,7 @@ function App() {
               ip:       dev.mgmtIp,
               sshUser:  dev.sshUser || "admin",
               sshPort:  dev.sshPort || 22,
+              jump: dev.jump || null,
               isWindows: false,
               vcenterName: dev.kind || "Device",
               os:       dev.firmware || "",

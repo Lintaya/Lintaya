@@ -6,6 +6,8 @@ const path = require("node:path");
 const { WebSocketServer } = require("ws");
 const { SSH_ALGORITHMS } = require("../core/services/ssh-exec");
 
+const { parseJump } = require("../core/ssh-jump");
+
 const REPLAY_MAX = 64 * 1024;
 const SESSION_TTL = 10 * 60 * 1000;
 
@@ -55,11 +57,20 @@ function registerSshRoutes({
   const sameFingerprint = (a, b) =>
     Boolean(a) && Boolean(b) && a.length === b.length && crypto.timingSafeEqual(a, b);
 
-  const emitError = (id, entry, message) => {
+  const emitError = (id, entry, message, authTarget) => {
+    if (entry.status === "error") return;
     entry.status = "error";
     entry.error = message;
-    broadcast(entry, { type: "error", msg: message });
+    entry.authTarget = authTarget;
+    broadcast(entry, { type: "error", msg: message, authTarget });
+    const waiting = entry.clients.size === 0;
     closeEntry(id, entry);
+    // Preserve early errors for one attachment, with bounded cleanup.
+    if (waiting) {
+      sshPool.set(id, entry);
+      entry.timeoutId = setTimeout(() => closeEntry(id, entry), 30000);
+      entry.timeoutId.unref?.();
+    }
   };
   const friendlyTargetError = (error, ip, port) => {
     const message = error.message || "SSH error";
@@ -130,6 +141,13 @@ function registerSshRoutes({
       }
     }
 
+    const typedJumpPassword = typeof jump?.password === "string" ? jump.password : null;
+    try { jump = jump == null ? null : parseJump(jump, AppError); }
+    catch (error) { return sendAppError(res, error, req); }
+    const jumpRoute = jump ? JSON.stringify([jump.host, jump.port, jump.user || username]) : null;
+    const sameRoute = (entry) => entry.ip === ip && entry.username === username
+      && entry.port === Number(port) && entry.jumpRoute === jumpRoute;
+
     // Reattach by explicit sessionId: holding the id means you opened the
     // session (or were handed it), so the id IS the capability and the
     // credential does not need re-proving. This runs before anything is
@@ -138,7 +156,7 @@ function registerSshRoutes({
     const requestedSessionId = typeof req.body?.sessionId === "string" ? req.body.sessionId : null;
     if (requestedSessionId) {
       const existing = sshPool.get(requestedSessionId);
-      if (existing && existing.ip === ip && existing.username === username
+      if (existing && sameRoute(existing)
         && ["connected", "connecting"].includes(existing.status)
         && existing.stream && !existing.stream.destroyed) {
         return res.json({ sessionId: requestedSessionId, reattach: true });
@@ -162,8 +180,8 @@ function registerSshRoutes({
         "Could not fetch the stored password from the vault (Bitwarden lookup failed) — this is not a wrong password, retry the connection."), req);
     }
     const useJump = Boolean(jump?.host);
-    let jumpPassword = null;
-    if (useJump && jump.vaultItemId) {
+    let jumpPassword = typedJumpPassword;
+    if (useJump && !jumpPassword && jump.vaultItemId) {
       try { jumpPassword = await lookupVaultPassword(jump.vaultItemId); }
       catch (error) {
         if (error.code === "vault-locked") return sendAppError(res, AppError.unauthorized("Vault is locked — unlock it in the Passwords tab first, then retry."), req);
@@ -173,7 +191,7 @@ function registerSshRoutes({
         "Could not fetch the jump host's stored password from the vault (Bitwarden lookup failed) — this is not a wrong password, retry the connection."), req);
     }
 
-    // Discovery by (ip, username): a live session is only handed back to a
+    // Discovery by target and jump route: a live session is only handed back to a
     // caller presenting the SAME credential it was opened with. This lookup
     // used to run before any credential was resolved, so a request carrying
     // just {ip, username} — no password, no vaultItemId, vault locked — was
@@ -184,7 +202,8 @@ function registerSshRoutes({
     const fingerprint = credentialFingerprint(password);
     if (fingerprint) {
       for (const [id, entry] of sshPool) {
-        if (entry.ip === ip && entry.username === username
+        if (sameRoute(entry)
+          && (!useJump || sameFingerprint(entry.jumpCredentialFingerprint, credentialFingerprint(jumpPassword)))
           && ["connected", "connecting"].includes(entry.status)
           && entry.stream && !entry.stream.destroyed
           && sameFingerprint(entry.credentialFingerprint, fingerprint)) {
@@ -198,7 +217,7 @@ function registerSshRoutes({
     const safeUser = String(username).replace(/[^0-9a-zA-Z.\-]/g, "_");
     const logPath = path.join(logsDir, `${new Date().toISOString().slice(0, 10)}_${safeIp}_${safeUser}_${id}.log`);
     fs.writeFileSync(logPath, `# SSH log — ${username}@${ip}:${port} — ${new Date().toISOString()}\n\n`);
-    const entry = { sessionId: id, ip, username, port: parseInt(port, 10), ssh: null, stream: null, jumpSsh: null, replayBuffer: Buffer.alloc(0), clients: new Set(), status: "connecting", error: null, timeoutId: null, createdAt: Date.now(), logPath, credentialFingerprint: fingerprint };
+    const entry = { jumpRoute, jumpCredentialFingerprint: credentialFingerprint(jumpPassword), sessionId: id, ip, username, port: parseInt(port, 10), ssh: null, stream: null, jumpSsh: null, replayBuffer: Buffer.alloc(0), clients: new Set(), status: "connecting", error: null, timeoutId: null, createdAt: Date.now(), logPath, credentialFingerprint: fingerprint };
     sshPool.set(id, entry);
     const ssh = new SSHClient();
     entry.ssh = ssh;
@@ -221,7 +240,7 @@ function registerSshRoutes({
         closeEntry(id, entry);
       });
     }));
-    ssh.on("error", (error) => emitError(id, entry, friendlyTargetError(error, ip, port)));
+    ssh.on("error", (error) => emitError(id, entry, friendlyTargetError(error, ip, port), /Authentication|auth|password/i.test(error.message || "") ? "target" : undefined));
 
     const connectTarget = (sock) => {
       const base = { username, readyTimeout: 12000, hostVerifier: () => true, keepaliveInterval: 15000, keepaliveCountMax: 4, algorithms: SSH_ALGORITHMS, authHandler: makeAuthHandler(username, password) };
@@ -233,11 +252,11 @@ function registerSshRoutes({
       const jumpUser = jump.user || username;
       const jumpClient = new SSHClient();
       entry.jumpSsh = jumpClient;
-      const failJump = (message) => { try { jumpClient.end(); } catch {} emitError(id, entry, message); };
+      const failJump = (message, authTarget) => { try { jumpClient.end(); } catch {} emitError(id, entry, message, authTarget); };
       jumpClient.on("ready", () => jumpClient.forwardOut("127.0.0.1", 0, ip, parseInt(port, 10), (error, stream) => error ? failJump(`Jump host conectado, pero no pudo abrir túnel a ${ip}:${port} — ${error.message}`) : connectTarget(stream)));
       jumpClient.on("error", (error) => {
         const message = error.message || "SSH error";
-        if (/Authentication|auth|password/i.test(message)) return failJump(`Autenticación fallida en el jump host ${jumpHost} — revisa su credencial.`);
+        if (/Authentication|auth|password/i.test(message)) return failJump(`Autenticación fallida en el jump host ${jumpHost} — revisa su credencial.`, "jump");
         if (message.includes("ECONNREFUSED")) return failJump(`Jump host rechazó la conexión — ${jumpHost}:${jumpPort} no acepta SSH.`);
         if (message.includes("ETIMEDOUT") || message.includes("Timed out")) return failJump(`Jump host ${jumpHost} no respondió en 12 segundos.`);
         failJump(`Jump host ${jumpHost}: ${message}`);
@@ -246,7 +265,7 @@ function registerSshRoutes({
     } else {
       connectTarget(null);
     }
-    scheduleIdle(id);
+    if (entry.status !== "error") scheduleIdle(id);
     res.json({ sessionId: id, reattach: false });
   });
 
@@ -273,8 +292,10 @@ function registerSshRoutes({
       send(ws, { type: "status", msg: "connected" });
       if (entry.replayBuffer.length) send(ws, { type: "data", data: entry.replayBuffer.toString("base64") });
     } else if (entry.status === "error") {
-      send(ws, { type: "error", msg: entry.error || "SSH error" });
+      send(ws, { type: "error", msg: entry.error || "SSH error", authTarget: entry.authTarget });
       entry.clients.delete(ws);
+      closeEntry(id, entry);
+      ws.close();
       return;
     }
     ws.on("message", (message) => {
@@ -288,7 +309,7 @@ function registerSshRoutes({
     ws.on("close", () => { entry.clients.delete(ws); if (entry.clients.size === 0) scheduleIdle(id); });
   });
 
-  return { sshPool, logsDir };
+  return { sshPool, logsDir, wss };
 }
 
 module.exports = { registerSshRoutes };

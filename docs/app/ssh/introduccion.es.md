@@ -74,6 +74,20 @@ elemento del vault, así que la credencial del bastión nunca se asume igual a l
 del destino. Lintaya abre primero la conexión al host de salto y tuneliza la
 sesión a través de él.
 
+Devices permite configurar el host de salto al crear y editar el dispositivo.
+Por ejemplo, `ssh -J jumpuser@bastion.example.test operator@10.0.0.25` conecta
+primero al bastión y luego al destino. Ambos saltos admiten autenticación por
+contraseña. Si falla, el panel de contraseña identifica el salto por su dirección
+y usuario. Reintenta con la contraseña de ese salto; la ya escrita para el otro
+permanece en memoria para el reintento y nunca se usa en su lugar. Estas
+contraseñas de conexión no se guardan en el inventario ni se escriben en logs.
+
+El descubrimiento de sesiones compara dirección, puerto y usuario del destino,
+host, puerto y usuario efectivo del salto, y las huellas de ambas credenciales.
+Las mismas IP privadas detrás de distintos bastiones mantienen sesiones
+separadas. Reconectar con el identificador de la sesión existente no requiere
+reenviar contraseñas y sigue funcionando con el vault bloqueado.
+
 ## Qué queda registrado
 
 Cada sesión escribe una transcripción en el servidor, bajo `server/ssh-logs/`,

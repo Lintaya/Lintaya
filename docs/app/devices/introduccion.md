@@ -55,6 +55,19 @@ If the picker is empty, check that vault credentials are available. For a failed
 connection, check network/VPN access, address, port, username and password, and
 ensure the vault is unlocked if using Bitwarden.
 
+## Optional jump host
+
+When creating or editing a device, configure a jump host for a destination on a
+private network. Enter its host (also accepts `jumpuser@bastion.example.test:2222`),
+port, user and optional vault credential. A blank jump user uses the target's
+SSH user. Clear the jump host field and save to remove the route.
+
+The copied SSH command includes both hops, for example
+`ssh -J jumpuser@bastion.example.test:2222 operator@10.0.0.25`.
+Devices with a jump host do not offer an `ssh://` link because it cannot express
+that route. Each hop can use its own vault password or a password entered when
+prompted; passwords entered in the connection overlay stay in memory only.
+
 ## SSH access
 
 Open SSH from a device. Connections need network access and valid credentials.

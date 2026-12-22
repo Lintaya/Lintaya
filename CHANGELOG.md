@@ -103,6 +103,10 @@ Semantic Versioning, beginning with prereleases before the first stable release.
 
 ### Added
 
+- Devices can connect through an optional SSH jump host, with separate vault or
+  manually entered passwords for each hop, hop-specific retry prompts, and
+  copied SSH commands that include the jump route. Session reuse distinguishes
+  target ports, bastions and credentials; connection passwords stay in memory.
 - An agent connected over MCP can change what Lintaya shows: `screen_show_view`
   opens a module, Board or Dashboard in the tab you are looking at,
   `screen_refresh` re-reads its lists and `screen_list_views` names what can be

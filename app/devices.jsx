@@ -2,6 +2,13 @@
 const { useState, useMemo, useEffect, useCallback, useRef } = React;
 const dt = (key, fallback, vars) => window.I18N?.t(key, fallback, vars) || fallback || key;
 
+function deviceSshCommand(dev) {
+  const jump = dev.jump;
+  const via = jump?.host ? ` -J ${jump.user || dev.sshUser}@${jump.host}${Number(jump.port || 22) !== 22 ? `:${jump.port}` : ""}` : "";
+  const port = Number(dev.sshPort || 22) !== 22 ? ` -p ${dev.sshPort}` : "";
+  return `ssh${via}${port} ${dev.sshUser}@${dev.mgmtIp}`;
+}
+
 // Device type lives as values on the "device-type" category tag (Tags page)
 // instead of a hardcoded list, so adding a new kind is a Tags edit, not a
 // code change. All values in one category tag share that tag's color —
@@ -40,7 +47,7 @@ function SSHConsoleModal({ dev, vaultItem, onClose }) {
   const [password, setPassword]     = useState(null);
   const [loadingPass, setLoadingPass] = useState(false);
   const [passErr, setPassErr]       = useState(null);
-  const sshCmd = `ssh ${dev.sshUser}@${dev.mgmtIp}${dev.sshPort !== 22 ? ` -p ${dev.sshPort}` : ""}`;
+  const sshCmd = deviceSshCommand(dev);
 
   async function fetchPassword() {
     if (password) { setRevealPass(true); return; }
@@ -150,7 +157,7 @@ function SSHConsoleModal({ dev, vaultItem, onClose }) {
           )}
 
           {/* Open in SSH app */}
-          <a href={`ssh://${dev.sshUser}@${dev.mgmtIp}${dev.sshPort !== 22 ? `:${dev.sshPort}` : ""}`}
+          {!dev.jump?.host && <a href={`ssh://${dev.sshUser}@${dev.mgmtIp}${dev.sshPort !== 22 ? `:${dev.sshPort}` : ""}`}
             style={{
               display: "block", textAlign: "center", padding: "8px 0",
               background: "#16a34a1a", border: "1px solid #16a34a44", borderRadius: 6,
@@ -158,7 +165,7 @@ function SSHConsoleModal({ dev, vaultItem, onClose }) {
               textDecoration: "none", marginTop: 2,
             }}>
             ↗ Open in SSH client ({sshCmd})
-          </a>
+          </a>}
         </div>
       </div>
     </div>
@@ -257,7 +264,7 @@ function VaultPickerModal({ dev, currentVaultItemId, vaultItems, onPick, onClose
 
 function deviceAction(dev, action) {
   if (action === "copyip")   return copyTo(dev.mgmtIp, `IP ${dev.name}`);
-  if (action === "copy-ssh") return copyTo(`ssh ${dev.sshUser}@${dev.mgmtIp}`, "SSH command");
+  if (action === "copy-ssh") return copyTo(deviceSshCommand(dev), "SSH command");
   const labels = {
     web: `Opening web UI for ${dev.name}…`,
   };
@@ -325,7 +332,7 @@ function DeviceCard({ dev, vaultItem, onSelect, onToggleFav, onSSH, onEdit }) {
 
       <div onClick={e => e.stopPropagation()} style={{ display: "flex", gap: 4 }}>
         <button style={{ ...btnStyle, background: vaultItem ? "#0f172a" : "white", color: vaultItem ? "#e2e8f0" : "var(--fg)", borderColor: vaultItem ? "#334155" : "var(--border)" }}
-          onClick={() => onSSH(dev)} title={`ssh ${dev.sshUser}@${dev.mgmtIp}`}>
+          onClick={() => onSSH(dev)} title={deviceSshCommand(dev)}>
           <span style={{ fontFamily: "var(--font-mono)" }}>›_</span> SSH
         </button>
         <button style={btnStyle} onClick={() => deviceAction(dev, "web")}>
@@ -470,7 +477,7 @@ function DeviceDetail({ dev, vaultItem, vaultItems, onClose, onSSH, onLinkVault 
           <span style={kk}>{dt("devices.serial", "Serial")}</span>    <span style={vv} onClick={() => copyTo(dev.serial, "Serial")}>{dev.serial}</span>
           <span style={kk}>{dt("devices.mgmtIp", "Management IP")}</span>   <span style={vv} onClick={() => copyTo(dev.mgmtIp, "Mgmt IP")}>{dev.mgmtIp}</span>
           <span style={kk}>{dt("devices.sshUser", "SSH user")}</span>  <span style={vv} onClick={() => copyTo(dev.sshUser, "User")}>{dev.sshUser}@:{dev.sshPort}</span>
-          <span style={kk}>SSH cmd</span>   <span style={vv} onClick={() => copyTo(`ssh ${dev.sshUser}@${dev.mgmtIp}`, "SSH command")}>ssh {dev.sshUser}@{dev.mgmtIp}</span>
+          <span style={kk}>SSH cmd</span>   <span style={vv} onClick={() => copyTo(deviceSshCommand(dev), "SSH command")}>{deviceSshCommand(dev)}</span>
           <span style={kk}>Site</span>      <span style={{ fontWeight: 600, fontFamily: "var(--font-mono)" }}>{dev.site}</span>
           <span style={kk}>{dt("devices.location", "Location")}</span>  <span>{dev.location}</span>
           <span style={kk}>{dt("devices.uptime", "Uptime")}</span>    <span style={{ fontFamily: "var(--font-mono)" }}>{dev.uptime}</span>
@@ -530,7 +537,7 @@ function DeviceDetail({ dev, vaultItem, vaultItems, onClose, onSSH, onLinkVault 
           <div style={section}>{dt("devices.quickActions", "Quick actions")}</div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
             <ActionCard icon="›_" label="SSH Console" sub={`${dev.sshUser}@${dev.mgmtIp}`} onClick={() => onSSH(dev)} dark />
-            <ActionCard icon="⎘" label="Copy SSH"    sub="Command to clipboard"    onClick={() => copyTo(`ssh ${dev.sshUser}@${dev.mgmtIp}`, "SSH command")} />
+            <ActionCard icon="⎘" label="Copy SSH"    sub="Command to clipboard"    onClick={() => copyTo(deviceSshCommand(dev), "SSH command")} />
           </div>
         </div>
 
@@ -591,10 +598,56 @@ const LBL   = { fontSize:12, fontWeight:500, color:"var(--muted-fg)" };
 const INP   = { height:32, padding:"0 10px", border:"1px solid var(--border)", borderRadius:6, fontSize:13, fontFamily:"inherit", background:"white", color:"var(--fg)" };
 const SEL   = { ...INP, cursor:"pointer" };
 
+function DeviceJumpFields({ value, onChange, vaultItems, idPrefix }) {
+  const jump = value || {};
+  const set = (key, next) => onChange({ ...jump, [key]: next });
+  return (
+    <fieldset style={{ margin:0, minWidth:0, border:"1px solid var(--border)", borderRadius:6, padding:12, display:"flex", flexDirection:"column", gap:10 }}>
+      <legend style={{ ...LBL, padding:"0 4px" }}>{dt("devices.jumpTitle", "Jump host (optional)")}</legend>
+      <div style={FIELD}>
+        <label htmlFor={idPrefix+"-host"} style={LBL}>{dt("devices.jumpHost", "Host (user@host:port accepted)")}</label>
+        <input id={idPrefix+"-host"} style={INP} value={jump.host || ""} onChange={e=>set("host",e.target.value)} onBlur={()=>jump.host?.trim() && onChange(deviceJumpValue(jump))} placeholder="bastion.example.test" />
+      </div>
+      <div style={{ display:"grid", gridTemplateColumns:"100px 1fr", gap:10 }}>
+        <div style={FIELD}>
+          <label htmlFor={idPrefix+"-port"} style={LBL}>{dt("devices.jumpPort", "Port")}</label>
+          <input id={idPrefix+"-port"} style={INP} type="number" min="1" max="65535" value={jump.port ?? ""} onChange={e=>set("port",e.target.value)} placeholder="22" />
+        </div>
+        <div style={FIELD}>
+          <label htmlFor={idPrefix+"-user"} style={LBL}>{dt("devices.jumpUser", "User")}</label>
+          <input id={idPrefix+"-user"} style={INP} value={jump.user || ""} onChange={e=>set("user",e.target.value)} />
+        </div>
+      </div>
+      <div style={FIELD}>
+        <label htmlFor={idPrefix+"-vault"} style={LBL}>{dt("devices.jumpCredential", "Jump host vault credential")}</label>
+        <select id={idPrefix+"-vault"} style={SEL} value={jump.vaultItemId || ""} onChange={e=>set("vaultItemId",e.target.value)}>
+          <option value="">{dt("devices.jumpNoCredential", "Ask for password when connecting")}</option>
+          {vaultItems.map(v=><option key={v.id} value={v.id}>{v.service} / {v.user || v.username || ""}</option>)}
+        </select>
+        {!vaultItems.length && <span style={{ color:"var(--muted-fg)", fontSize:12 }}>{dt("devices.jumpNoVault", "No vault credentials yet - you will be asked for a password when connecting")}</span>}
+      </div>
+    </fieldset>
+  );
+}
+
+// Whatever is pasted into Host as user@host:port wins over the User and Port
+// fields: when editing, those still hold the previous jump host's values.
+function deviceJumpValue(jump) {
+  let host = jump?.host?.trim();
+  if (!host) return null;
+  let user = jump.user?.trim() || null;
+  let port = jump.port || null;
+  const at = host.indexOf("@");
+  if (at >= 0) { user = host.slice(0, at) || user; host = host.slice(at + 1); }
+  const pasted = host.match(/^([^:]+):(\d+)$/);
+  if (pasted) { host = pasted[1]; port = pasted[2]; }
+  return { host, port, user, vaultItemId:jump.vaultItemId || null };
+}
+
 function NewDeviceModal({ onSave, onClose, vaultItems = [] }) {
   const [form, setForm] = useState({
     name:"", kind:"server",
-    mgmtIp:"", vaultItemId:"", sshPort:"22", sshUser:"admin",
+    mgmtIp:"", vaultItemId:"", sshPort:"22", sshUser:"admin", jump:null,
     location:"", serial:"", notes:"", tags:[],
   });
   const [saving, setSaving] = useState(false);
@@ -609,7 +662,7 @@ function NewDeviceModal({ onSave, onClose, vaultItems = [] }) {
     if (!form.name.trim() || !form.mgmtIp.trim()) { setErr("Name and Management IP are required."); return; }
     setSaving(true); setErr("");
     try {
-      const body = { ...form, sshUser: form.sshUser.trim() || "admin" };
+      const body = { ...form, jump: deviceJumpValue(form.jump), sshUser: form.sshUser.trim() || "admin" };
       const dev = await window.HQ_API.request("/api/devices", { method:"POST", body });
       onSave(dev, form.vaultItemId || null);
     } catch(ex) {
@@ -686,6 +739,8 @@ function NewDeviceModal({ onSave, onClose, vaultItems = [] }) {
             )}
           </div>
 
+          <DeviceJumpFields value={form.jump} onChange={jump=>set("jump",jump)} vaultItems={vaultItems} idPrefix="new-device-jump" />
+
           {/* Row 5: Location + Serial */}
           <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:10 }}>
             <div style={FIELD}>
@@ -730,7 +785,7 @@ function NewDeviceModal({ onSave, onClose, vaultItems = [] }) {
 }
 
 // ── Edit Device Modal ────────────────────────────────────────────────────────
-function EditDeviceModal({ dev, onSave, onClose }) {
+function EditDeviceModal({ dev, onSave, onClose, vaultItems = [] }) {
   const [form, setForm] = useState({
     name:      dev.name      || "",
     hostname:  dev.hostname  || dev.name || "",
@@ -743,6 +798,7 @@ function EditDeviceModal({ dev, onSave, onClose }) {
     mgmtIp:   dev.mgmtIp    || "",
     sshPort:  String(dev.sshPort ?? 22),
     sshUser:  dev.sshUser    || "admin",
+    jump: dev.jump || null,
     site:     dev.site       || "",
     location: dev.location   || "",
     serial:   dev.serial     || "",
@@ -768,6 +824,7 @@ function EditDeviceModal({ dev, onSave, onClose }) {
     try {
       const body = {
         ...form,
+        jump: deviceJumpValue(form.jump),
         sshPort: parseInt(form.sshPort, 10) || 22,
       };
       const updated = await window.HQ_API.request(`/api/devices/${dev.id}`, { method: "PUT", body });
@@ -844,6 +901,8 @@ function EditDeviceModal({ dev, onSave, onClose }) {
               <input style={INP} value={form.sshUser} onChange={e=>set("sshUser",e.target.value)} placeholder="admin" />
             </div>
           </div>
+
+          <DeviceJumpFields value={form.jump} onChange={jump=>set("jump",jump)} vaultItems={vaultItems} idPrefix="edit-device-jump" />
 
           {/* Row 5: Site + Status */}
           <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:10 }}>
@@ -1394,6 +1453,7 @@ function DevicesView({ onOpenSSH, onCountChange }) {
       {editTarget && (
         <EditDeviceModal
           dev={editTarget}
+          vaultItems={vaultItems}
           onSave={handleEditSave}
           onClose={() => setEditTarget(null)}
         />

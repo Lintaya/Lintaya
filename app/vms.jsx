@@ -96,6 +96,9 @@ function VMSSHTab({ session, active, wsRegistryRef, termRegistryRef, onStatusCha
   const [status,     setStatus]     = useState("loading");
   const [errMsg,     setErrMsg]     = useState("");
   const [showPwBox,  setShowPwBox]  = useState(false);
+  const [authHop, setAuthHop] = useState("target");
+  const [rejectedUser, setRejectedUser] = useState("");
+  const hopCredentials = useRef({ target: {}, jump: {} });
   const [manualPw,   setManualPw]   = useState("");
   const [manualUser, setManualUser] = useState(user || "root");
   const [connecting, setConnecting] = useState(false);
@@ -145,7 +148,14 @@ function VMSSHTab({ session, active, wsRegistryRef, termRegistryRef, onStatusCha
   // usernameOverride: typed in auth-fail dialog; ipOverride: typed in no-IP dialog
   async function openSession(passwordOverride, ipOverride, usernameOverride) {
     const ip       = ipOverride       || effectiveIp.current;
-    const username = usernameOverride || user || "root";
+    if (passwordOverride) {
+      hopCredentials.current[authHop] = { password: passwordOverride, user: usernameOverride };
+      setManualPw("");
+    }
+    const targetCredential = hopCredentials.current.target;
+    const jumpCredential = hopCredentials.current.jump;
+    passwordOverride = targetCredential.password;
+    const username = targetCredential.user || user || "root";
     if (!ip) return;
     const term = termRef.current;
     setStatus("connecting"); setErrMsg(""); setShowPwBox(false); setConnecting(false);
@@ -174,7 +184,7 @@ function VMSSHTab({ session, active, wsRegistryRef, termRegistryRef, onStatusCha
         ...(vaultItem?.id && !passwordOverride ? { vaultItemId: vaultItem.id } : {}),
         ...(passwordOverride ? { password: passwordOverride } : {}),
         ...(vm.containerId !== undefined ? { containerId: vm.containerId, vmId: vm.vmId || vm.id } : {}),
-        ...(vm.jump && vm.jump.host ? { jump: vm.jump } : {}),
+        ...(vm.jump && vm.jump.host ? { jump: { ...vm.jump, ...(jumpCredential.password ? { password: jumpCredential.password, user: jumpCredential.user || vm.jump.user || username } : {}) } } : {}),
       };
       const data = await window.HQ_API.request("/api/ssh/session", { method:"POST", body });
       serverSessionId = data.sessionId;
@@ -210,10 +220,25 @@ function VMSSHTab({ session, active, wsRegistryRef, termRegistryRef, onStatusCha
       } else if (msg.type === "data") {
         if (term) term.write(Uint8Array.from(atob(msg.data), c => c.charCodeAt(0)));
       } else if (msg.type === "error") {
-        const isAuthFail = msg.msg.toLowerCase().includes("authentication");
+        // A container console gets its jump host from the server's VM mapping,
+        // so there is nothing here to retry with: show the error instead.
+        const isAuthFail = msg.authTarget === "jump"
+          ? Boolean(vm.jump?.host)
+          : Boolean(msg.authTarget) || msg.msg.toLowerCase().includes("authentication");
         const ns = isAuthFail ? "authfail" : "error";
         setStatus(ns); setErrMsg(msg.msg); onStatusChange(session.id, ns);
-        if (isAuthFail) setShowPwBox(true);
+        if (isAuthFail) {
+          const hop = msg.authTarget === "jump" ? "jump" : "target";
+          setAuthHop(hop);
+          setManualPw("");
+          const tried = hopCredentials.current[hop].user || (hop === "jump" && vm.jump?.user) || user || "root";
+          setRejectedUser(tried);
+          setManualUser(tried);
+          // Never resend a rejected password on a later reconnect.
+          hopCredentials.current[hop] = {};
+          serverSessionIdRef.current = null;
+          setShowPwBox(true);
+        }
         else if (term) term.writeln("\r\n\x1b[31m✕ " + msg.msg + "\x1b[0m");
       }
     };
@@ -355,8 +380,8 @@ function VMSSHTab({ session, active, wsRegistryRef, termRegistryRef, onStatusCha
           <div style={{ width:360,background:"#1e293b",borderRadius:8,padding:22,border:"1px solid #334155",boxShadow:"0 8px 32px rgba(0,0,0,.5)" }}>
             {/* Header */}
             <div style={{ fontFamily:"var(--font-mono)",color:"#f87171",fontSize:12,marginBottom:4 }}>✕ Authentication failed</div>
-            <div style={{ fontFamily:"var(--font-mono)",color:"#475569",fontSize:11,marginBottom:14 }}>
-              {lastCredSourceRef.current === "vault"
+            <div style={{ fontFamily:"var(--font-mono)",color:"#94a3b8",fontSize:11,marginBottom:14 }}>
+              {authHop === "jump" ? `${vt("ssh.jumpPassword", "Jump host password")}: ${rejectedUser}@${vm.jump?.host}:${vm.jump?.port || 22}` : lastCredSourceRef.current === "vault"
                 ? `Vault credential tried and rejected by ${effectiveIp.current}`
                 : lastCredSourceRef.current === "manual"
                   ? `Manual password rejected by ${effectiveIp.current}`

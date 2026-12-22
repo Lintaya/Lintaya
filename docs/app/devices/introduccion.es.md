@@ -58,6 +58,21 @@ Si el selector está vacío, revisa que haya credenciales disponibles en el vaul
 Si no conecta, comprueba acceso de red/VPN, dirección, puerto, usuario y contraseña;
 si usas Bitwarden, comprueba también que esté desbloqueado.
 
+## Host de salto opcional
+
+Al crear o editar un dispositivo, configura un host de salto para un destino en
+una red privada. Escribe su host (también acepta
+`jumpuser@bastion.example.test:2222`), puerto, usuario y credencial opcional del
+vault. Si dejas vacío el usuario del salto, se usa el usuario SSH del destino.
+Borra el campo del host de salto y guarda para eliminar esa ruta.
+
+El comando SSH copiado incluye ambos saltos, por ejemplo
+`ssh -J jumpuser@bastion.example.test:2222 operator@10.0.0.25`.
+Los dispositivos con salto no ofrecen un enlace `ssh://` porque no puede
+expresar esa ruta. Cada salto puede usar su propia contraseña del vault o una
+contraseña escrita cuando se solicite; las contraseñas del panel de conexión
+permanecen únicamente en memoria.
+
 ## Acceso SSH
 
 Abre SSH desde el equipo. La conexión necesita acceso de red y credenciales

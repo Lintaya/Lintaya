@@ -1,3 +1,4 @@
+const { parseJump } = require("../core/ssh-jump");
 // Devices — CRUD for custom/user-created network devices, plus their vault
 // credential association (device id → vault item id).
 function registerDevicesRoutes({ app, requireAuth, kvGet, kvSet, auditActivity, AppError, sendAppError }) {
@@ -33,6 +34,9 @@ function registerDevicesRoutes({ app, requireAuth, kvGet, kvSet, auditActivity, 
       return sendAppError(res, AppError.badRequest("name, kind and mgmtIp are required"), req);
     }
     const devices = kvGet("custom-devices")?.value || [];
+    let jump;
+    try { jump = d.jump === undefined ? null : parseJump(d.jump, AppError); }
+    catch (error) { return sendAppError(res, error, req); }
     const id = `dev-${Date.now()}`;
     const newDev = {
       id,
@@ -45,6 +49,7 @@ function registerDevicesRoutes({ app, requireAuth, kvGet, kvSet, auditActivity, 
       mgmtIp:   d.mgmtIp,
       sshUser:  d.sshUser  || "admin",
       sshPort:  Number(d.sshPort) || 22,
+      jump,
       enableMode: d.enableMode ?? (d.kind.startsWith("switch") || d.kind === "router"),
       location: d.location || "",
       serial:   d.serial   || "",
@@ -70,7 +75,10 @@ function registerDevicesRoutes({ app, requireAuth, kvGet, kvSet, auditActivity, 
     const devices = kvGet("custom-devices")?.value || [];
     const idx = devices.findIndex(d => d.id === id);
     if (idx === -1) return sendAppError(res, AppError.notFound("not found"), req);
-    const updated = { ...devices[idx], ...req.body, id }; // id is immutable
+    let jump = devices[idx].jump || null;
+    try { if (req.body.jump !== undefined) jump = parseJump(req.body.jump, AppError); }
+    catch (error) { return sendAppError(res, error, req); }
+    const updated = { ...devices[idx], ...req.body, jump, id }; // id is immutable
     if (req.body.tags && !Array.isArray(req.body.tags)) {
       updated.tags = String(req.body.tags).split(",").map(t=>t.trim()).filter(Boolean);
     }

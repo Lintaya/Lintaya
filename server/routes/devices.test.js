@@ -75,3 +75,43 @@ test("PUT /api/devices/:id/vault links and unlinks a vault item", async () => {
   const unlinked = await request(app, "PUT", "/api/devices/dev-1/vault", { headers, body: {} });
   assert.deepEqual(unlinked.json().map, {});
 });
+
+test("device jump normalization drops secrets and PUT preserves, replaces and clears the route", async () => {
+  const { app, headers, store } = setup();
+  const created = await request(app, "POST", "/api/devices", { headers, body: {
+    name: "target", kind: "switch", mgmtIp: "10.0.0.25",
+    jump: { host: "jumpuser@bastion.example.test:2222", vaultItemId: "jump-vault", password: "never-store-this", extra: true },
+  } });
+  assert.equal(created.status, 200);
+  const expected = { host: "bastion.example.test", port: 2222, user: "jumpuser", vaultItemId: "jump-vault" };
+  assert.deepEqual(created.json().jump, expected);
+  const id = created.json().id;
+  assert.deepEqual(store.get("custom-devices")[0].jump, expected);
+  assert.ok(!JSON.stringify(store.get("custom-devices")).includes("never-store-this"));
+  const kept = await request(app, "PUT", `/api/devices/${id}`, { headers, body: { name: "renamed" } });
+  assert.deepEqual(kept.json().jump, expected);
+  const replaced = await request(app, "PUT", `/api/devices/${id}`, { headers, body: {
+    jump: { host: "10.0.0.1", port: "22", user: "operator", password: "also-never-store" },
+  } });
+  assert.equal(replaced.status, 200);
+  assert.deepEqual(replaced.json().jump, { host: "10.0.0.1", port: 22, user: "operator", vaultItemId: null });
+  assert.ok(!JSON.stringify(store.get("custom-devices")).includes("also-never-store"));
+  const cleared = await request(app, "PUT", `/api/devices/${id}`, { headers, body: { jump: null } });
+  assert.equal(cleared.json().jump, null);
+});
+
+test("invalid device jump returns 422 without changing inventory on POST or PUT", async () => {
+  const { app, headers, store } = setup();
+  const body = { name: "target", kind: "switch", mgmtIp: "10.0.0.25" };
+  const created = await request(app, "POST", "/api/devices", { headers, body });
+  const id = created.json().id;
+  const before = JSON.stringify(store.get("custom-devices"));
+  for (const jump of [{}, [], "bastion.example.test", { host: " " }, { host: "bastion.example.test", port: 65536 }, { host: "bastion.example.test", user: 5 }, { host: "bastion.example.test", vaultItemId: 5 }]) {
+    const post = await request(app, "POST", "/api/devices", { headers, body: { ...body, jump } });
+    assert.equal(post.status, 422);
+    assert.equal(JSON.stringify(store.get("custom-devices")), before);
+    const put = await request(app, "PUT", `/api/devices/${id}`, { headers, body: { name: "must-not-save", jump } });
+    assert.equal(put.status, 422);
+    assert.equal(JSON.stringify(store.get("custom-devices")), before);
+  }
+});

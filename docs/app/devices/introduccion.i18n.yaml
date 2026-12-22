@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record (docs/app/devices/introduccion.md).
+# After confirming both documents say the same thing, refresh with:
+# node scripts/verify-translation-pairing.mjs --write docs/app/devices/introduccion.md
+
+docs/app/devices/introduccion.md: b33b909af5a6b53b098314410a147b6a9a1aa2b9
+docs/app/devices/introduccion.es.md: 1467762bc8baa21868d3fef90df7961657623f94

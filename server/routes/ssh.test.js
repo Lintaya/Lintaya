@@ -35,7 +35,7 @@ function setup({ lookupVaultPassword = async () => "secret", seed = {} } = {}) {
     end() { this.ended = true; }
   }
   const serverDir = fs.mkdtempSync(path.join(os.tmpdir(), "lintaya-ssh-"));
-  registerSshRoutes({
+  const runtime = registerSshRoutes({
     app, httpServer, requireAuth(_req, _res, next) { next(); },
     kvGet(key) { return Object.hasOwn(seed, key) ? { value: seed[key] } : null; }, log: { info() {} }, token: "test-token", serverDir,
     SSHClient: FakeSSHClient, lookupVaultPassword, AppError, sendAppError,
@@ -50,7 +50,7 @@ function setup({ lookupVaultPassword = async () => "secret", seed = {} } = {}) {
     };
     Promise.resolve(handler({ body, params: {} }, res)).catch(reject);
   });
-  return { clients, httpServer, invoke, routes, serverDir };
+  return { clients, httpServer, invoke, routes, serverDir, ...runtime };
 }
 
 test("SSH session validates an IP before opening a connection", async (t) => {
@@ -253,4 +253,104 @@ test("SSH session without a container id writes nothing to the shell", async (t)
   assert.equal(result.status, 200);
   t.mock.timers.tick(1000);
   assert.equal(harness.clients[0].stream.written || "", "");
+});
+
+test("typed jump credentials take precedence and stay separate from target credentials", async (t) => {
+  let lookups = 0;
+  const h = setup({ lookupVaultPassword: async () => { lookups++; throw new Error("unexpected vault lookup"); } });
+  t.after(() => fs.rmSync(h.serverDir, { recursive: true, force: true }));
+  await h.invoke("POST", "/api/ssh/session", { ip: "10.0.0.4", password: "target-secret", jump: { host: "bastion.example.test", user: "jump-user", vaultItemId: "jump-vault", password: "jump-secret" } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(lookups, 0);
+  assert.equal(h.clients[1].options.password, "jump-secret");
+  let targetAuth;
+  h.clients[0].options.authHandler(["password"], false, auth => { targetAuth = auth; });
+  assert.equal(targetAuth.password, "target-secret");
+  for (const file of fs.readdirSync(h.logsDir)) {
+    const contents = fs.readFileSync(path.join(h.logsDir, file), "utf8");
+    assert.ok(!contents.includes("target-secret") && !contents.includes("jump-secret"));
+  }
+  const entry = [...h.sshPool.values()][0];
+  assert.equal(entry.password, undefined);
+  assert.equal(entry.jumpPassword, undefined);
+  assert.ok(Buffer.isBuffer(entry.jumpCredentialFingerprint));
+});
+
+test("discovery and explicit reattach distinguish every hop route and jump credential", async (t) => {
+  const h = setup();
+  t.after(() => fs.rmSync(h.serverDir, { recursive: true, force: true }));
+  const base = { ip: "10.0.0.4", username: "operator", port: 22, password: "target-secret", jump: { host: "bastion.example.test", user: "jump-user", port: 22, password: "jump-secret" } };
+  const opened = await h.invoke("POST", "/api/ssh/session", base);
+  await new Promise(resolve => setImmediate(resolve));
+  const same = await h.invoke("POST", "/api/ssh/session", base);
+  assert.equal(same.body.sessionId, opened.body.sessionId);
+  assert.equal(same.body.reattach, true);
+  const variants = [
+    { ...base, jump: { ...base.jump, host: "10.0.0.2" } },
+    { ...base, jump: { ...base.jump, port: 2222 } },
+    { ...base, jump: { ...base.jump, user: "other-user" } },
+    { ...base, port: 2222 },
+    { ...base, jump: { ...base.jump, password: "other-jump-secret" } },
+    { ...base, jump: null },
+  ];
+  for (const variant of variants) {
+    const result = await h.invoke("POST", "/api/ssh/session", variant);
+    assert.equal(result.body.reattach, false);
+    assert.notEqual(result.body.sessionId, opened.body.sessionId);
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  for (const variant of variants.filter(v => v.jump?.password !== "other-jump-secret")) {
+    // Each route already has its own live session; supplying another route's id
+    // must not select the original session even when discovery can find its own.
+    const result = await h.invoke("POST", "/api/ssh/session", { ...variant, sessionId: opened.body.sessionId });
+    assert.notEqual(result.body.sessionId, opened.body.sessionId);
+  }
+});
+
+test("jump session id reattaches with locked vault and without resending either password", async (t) => {
+  let lookups = 0;
+  const h = setup({ lookupVaultPassword: async () => { lookups++; throw Object.assign(new Error("locked"), { code: "vault-locked" }); } });
+  t.after(() => fs.rmSync(h.serverDir, { recursive: true, force: true }));
+  const jump = { host: "bastion.example.test", user: "jump-user", port: 2222, vaultItemId: "jump-vault" };
+  const base = { ip: "10.0.0.4", username: "operator", port: 2200, vaultItemId: "target-vault", jump };
+  const opened = await h.invoke("POST", "/api/ssh/session", { ...base, password: "target-secret", jump: { ...jump, password: "jump-secret" } });
+  await new Promise(resolve => setImmediate(resolve));
+  const result = await h.invoke("POST", "/api/ssh/session", { ...base, sessionId: opened.body.sessionId });
+  assert.equal(result.body.reattach, true);
+  assert.equal(result.body.sessionId, opened.body.sessionId);
+  assert.equal(lookups, 0);
+  assert.equal(h.clients.length, 2);
+});
+
+for (const hop of ["jump", "target"]) {
+  test(`early ${hop} authentication errors reach WebSocket with hop and are removed`, async (t) => {
+    const h = setup();
+    t.after(() => fs.rmSync(h.serverDir, { recursive: true, force: true }));
+    const result = await h.invoke("POST", "/api/ssh/session", { ip: "10.0.0.4", password: "target-secret", jump: { host: "bastion.example.test", password: "jump-secret" } });
+    await new Promise(resolve => setImmediate(resolve));
+    h.clients[hop === "jump" ? 1 : 0].emit("error", new Error("Authentication failed"));
+    assert.equal(h.sshPool.get(result.body.sessionId).authTarget, hop);
+    const messages = [];
+    const ws = new EventEmitter();
+    ws.readyState = 1;
+    ws.send = value => messages.push(JSON.parse(value));
+    ws.close = () => { ws.closed = true; };
+    h.wss.emit("connection", ws, { url: `/api/ssh/terminal?sessionId=${result.body.sessionId}` });
+    assert.equal(messages[0].type, "error");
+    assert.equal(messages[0].authTarget, hop);
+    assert.equal(ws.closed, true);
+    assert.equal(h.sshPool.size, 0);
+  });
+}
+
+test("unclaimed early authentication error expires without leaking a pool entry", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const h = setup();
+  t.after(() => fs.rmSync(h.serverDir, { recursive: true, force: true }));
+  const result = await h.invoke("POST", "/api/ssh/session", { ip: "10.0.0.4", password: "target-secret" });
+  await new Promise(resolve => setImmediate(resolve));
+  h.clients[0].emit("error", new Error("Authentication failed"));
+  assert.ok(h.sshPool.has(result.body.sessionId));
+  t.mock.timers.tick(30000);
+  assert.equal(h.sshPool.size, 0);
 });

@@ -70,6 +70,20 @@ jump host has its own entry in the mapping and its own vault item, so the
 bastion's credential is never assumed to be the target's. Lintaya opens the
 connection to the jump host first and tunnels the session through it.
 
+Devices expose the jump host in both the creation and editing forms. For
+example, `ssh -J jumpuser@bastion.example.test operator@10.0.0.25` connects to
+the bastion first, then to the target. Both hops support password authentication.
+If authentication fails, the password overlay identifies the failed hop by its
+address and user. Retry with that hop's password; a password already entered for
+the other hop stays in memory for the retry and is never substituted for it.
+These connection passwords are neither saved in inventory nor written to logs.
+
+Session discovery matches the target address, port and user, the jump host,
+port and effective user, and both credential fingerprints. Equal private IPs
+behind different bastions remain separate sessions. Reattaching with the
+existing session identifier requires no password to be sent again and keeps
+working with the vault locked.
+
 ## What is recorded
 
 Every session writes a transcript on the server, under `server/ssh-logs/`, named
