@@ -2,5 +2,5 @@
 # After confirming both documents say the same thing, refresh with:
 # node scripts/verify-translation-pairing.mjs --write docs/app/system/ajustes.md
 
-docs/app/system/ajustes.md: 5bddb442c0463a607fcf9123b141fe6d6e8ed8a6
-docs/app/system/ajustes.es.md: 7fe2191da9dbfb5cbbecdaa0f2638cac6a7ff960
+docs/app/system/ajustes.md: adbdca1ebc4d81d923825d5c8520d2e1fa08b81f
+docs/app/system/ajustes.es.md: 18a0258536c8320957419bd05f725884cf76c5b9

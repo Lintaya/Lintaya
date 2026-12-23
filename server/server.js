@@ -95,6 +95,9 @@ const { createBackupService } = require("./core/services/backup");
 const { createSecretStore, configureDefaultSecretStore } = require("./core/services/secret-store");
 const { getConnectorConfig } = require("./core/services/connector-store");
 const { registerBackupRoutes } = require("./routes/backups");
+const { createDoctor } = require("./core/services/doctor");
+const { registerDoctorRoutes } = require("./routes/doctor");
+const { bwApiKeyLogin } = require("./connectors/community/bitwarden/client");
 const { registerHumanApprovalRoutes } = require("./routes/human-approval");
 
 const log = createLogger({ component: "server" });
@@ -1286,6 +1289,7 @@ const CONNECTOR_CONTEXT = {
   // The bw() runner and BW_BIN belong to the vault service, so the Bitwarden
   // connector receives them rather than importing core/services/vault directly.
   runBw: vault.bw,
+  apiKeyLogin: (cfg, options) => vault.withBwLock(() => bwApiKeyLogin(cfg, options)),
   binary: vault.BW_BIN,
   readVaultItems: () => kvGet("vault-items")?.value,
   // vCenter's live/diagnostics routers came from core in ADR-014 Phase 1 and
@@ -1321,6 +1325,7 @@ registerAllActions(actionRegistry, {
     runBw: CONNECTOR_CONTEXT.runBw,
     readVaultItems: CONNECTOR_CONTEXT.readVaultItems,
     binary: CONNECTOR_CONTEXT.binary,
+    apiKeyLogin: CONNECTOR_CONTEXT.apiKeyLogin,
   },
 });
 const approvalStore = createApprovalStore({ db });
@@ -1335,7 +1340,7 @@ CONNECTOR_CONTEXT.executeAction = executeAction;
 CONNECTOR_CONTEXT.sendAppError = sendAppError;
 registerConnectors({ context: CONNECTOR_CONTEXT });
 
-registerConnectorsRoutes({
+const { getStoredConnectorStatus } = registerConnectorsRoutes({
   app, requireAuth, kvGet, kvSet, kvGetByPrefix, auditActivity,
   stmtConnList, stmtConnGet, stmtConnInsert, stmtConnUpdate, stmtConnDelete, parseConn,
   resolveConnectorType, getConnectorConfigSchema, getConnectorManifest, isSupportedHere, listConnectorCatalog,
@@ -1347,6 +1352,8 @@ registerConnectorsRoutes({
 registerActionsRoutes({
   app, requireAuth, registry: actionRegistry, publicActionShape, executeAction, resolveConnectorType, sendAppError,
 });
+const doctor = createDoctor({ config, vault, humanApproval, kvGet, getConnectorStatus: getStoredConnectorStatus });
+registerDoctorRoutes({ app, requireAuth, doctor, sendAppError });
 registerHumanApprovalRoutes({ app, requireAuth, humanApproval, sendAppError });
 registerApprovalRoutes({ app, requireAuth, approvalStore, executeAction, runWriteTool, kvGet, kvSet, humanApproval, sendAppError });
 // Builder tools for external agents (MCP, CLI): reads run, writes wait in the Approval Center.
@@ -1460,6 +1467,7 @@ function startServer() {
       }
     }
 
+    if (config.nodeEnv !== "test") doctor.start();
     console.log(`Local: http://localhost:${PORT}`);
     log.info("Lintaya running", {
       url: `http://${HOST}:${PORT}`,
@@ -1489,6 +1497,7 @@ function startServer() {
 }
 
 function closeResources() {
+  doctor.stop();
   clearInterval(autoSyncTimer);
   clearInterval(containerCollectionTimer);
   vault.clearVaultTimer();

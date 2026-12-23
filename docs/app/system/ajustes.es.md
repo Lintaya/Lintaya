@@ -52,6 +52,32 @@ guardado.
 
 ## Sistema
 
+### Doctor
+
+Abre **Sistema > Doctor** para consultar los grupos Programas, Módulos y
+Lintaya, con los problemas primero en cada grupo. Cada fila muestra un estado
+textual, la versión detectada cuando está disponible, los usos y cómo reparar
+el problema. **Copiar** copia el comando sugerido; nunca lo ejecuta. Detén
+Lintaya antes de reinstalar dependencias.
+
+**Revisar de nuevo** ejecuta el diagnóstico de solo lectura y muestra la hora
+de la última revisión. También se revisa poco después del inicio y cada 15
+minutos. Durante el sondeo normal, el navegador lee el informe guardado como
+máximo una vez cada tres minutos. Doctor nunca instala, configura, inicia sesión,
+desbloquea ni sincroniza. Las filas de conectores resumen la última prueba o
+sincronización guardada, sin contactar proveedores. Los conectores sin configurar
+comparten una sola fila. La fila de Bitwarden además
+lee el estado del CLI y la salud del servidor, sin cambiar la sesión de la
+bóveda. Un programa opcional ausente y una bóveda normalmente bloqueada no
+encienden los puntos accesibles de atención de Doctor ni del engrane de Ajustes.
+
+El informe revisa Git, VS Code, Python, el CLI de Bitwarden incluido o global,
+la compatibilidad de Node.js, la contraseña de aprobación y las versiones de
+paquetes instalados contra el archivo de bloqueo del servidor. Ignora paquetes
+opcionales o de otras plataformas que se hayan omitido. Los informes viven en
+memoria y excluyen credenciales, rutas personales y errores sin procesar. Si el
+servidor todavía no tiene estas rutas, el panel pide reiniciar Lintaya.
+
 ### Sincronización
 
 La sincronización automática se ejecuta en el servidor, no en el navegador.

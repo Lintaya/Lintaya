@@ -10,12 +10,12 @@ const path = require("node:path");
 const { spawn: defaultSpawn } = require("node:child_process");
 const { getConnectorConfig } = require("./connector-store");
 
-function detectBwBin(serverDir) {
+function detectBwBin(serverDir, fileSystem = fs) {
   // Prefer the locally-installed bw CLI (ships with the project) over a global
   // one. Run `node bw.js` directly to avoid issues with paths containing
   // special chars (e.g. &).
   const localJs = path.join(serverDir, "node_modules", "@bitwarden", "cli", "build", "bw.js");
-  if (fs.existsSync(localJs)) return { bin: process.execPath, script: localJs };
+  if (fileSystem.existsSync(localJs)) return { bin: process.execPath, script: localJs };
   return { bin: "bw", script: null };
 }
 
@@ -25,7 +25,7 @@ function loadVaultSeed(serverDir, disableSeeds) {
   return fs.existsSync(seedPath) ? require(seedPath) : [];
 }
 
-function createVaultService({ config, db, kvGet, kvSet, log, spawn = defaultSpawn }) {
+function createVaultService({ config, db, kvGet, kvSet, log, spawn = defaultSpawn, doctorTimeoutMs = 45000 }) {
   const VAULT_MODE = config.vault.mode;
   const VAULT_IDLE_MS = config.vault.idleMs;
   const VAULT_MASTER_PASSWORD = config.vault.masterPassword;
@@ -111,7 +111,18 @@ function createVaultService({ config, db, kvGet, kvSet, log, spawn = defaultSpaw
     armVaultTimer();
   }
 
-  function bw(args, session) {
+  let cliQueue = Promise.resolve();
+  function withBwLock(task) {
+    const pending = cliQueue.then(task);
+    cliQueue = pending.catch(() => {});
+    return pending;
+  }
+
+  function bw(args, session, options = {}) {
+    return withBwLock(() => runBw(args, session, options));
+  }
+
+  function runBw(args, session, { timeoutMs = 0 } = {}) {
     return new Promise((resolve, reject) => {
       const env = { ...process.env };
       if (session) env.BW_SESSION = session;
@@ -119,7 +130,14 @@ function createVaultService({ config, db, kvGet, kvSet, log, spawn = defaultSpaw
       env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
 
       const spawnArgs = BW_BIN.script ? [BW_BIN.script, ...args] : args;
-      const child = spawn(BW_BIN.bin, spawnArgs, { env });
+      const child = spawn(BW_BIN.bin, spawnArgs, { env, windowsHide: true });
+      let timer, timedOut = false;
+      if (timeoutMs) timer = setTimeout(() => {
+        // Keep the queue held until close: a killed process must exit before another starts.
+        timedOut = true;
+        try { child.kill(); } catch {}
+      }, timeoutMs);
+      child.on("error", error => { clearTimeout(timer); reject(error); });
       let out = "";
       let err = "";
 
@@ -130,7 +148,9 @@ function createVaultService({ config, db, kvGet, kvSet, log, spawn = defaultSpaw
         err += chunk;
       });
       child.on("close", (code) => {
-        if (code === 0) resolve(out.trim());
+        clearTimeout(timer);
+        if (timedOut) reject(new Error("ETIMEDOUT"));
+        else if (code === 0) resolve(out.trim());
         else reject(new Error(err.trim() || `exit ${code}`));
       });
     });
@@ -159,11 +179,12 @@ function createVaultService({ config, db, kvGet, kvSet, log, spawn = defaultSpaw
       NODE_TLS_REJECT_UNAUTHORIZED: "0",
     };
 
-    await new Promise((resolve) => {
+    await withBwLock(() => new Promise((resolve) => {
       const loginArgs = BW_BIN.script
         ? [BW_BIN.script, "login", "--apikey", "--nointeraction"]
         : ["login", "--apikey", "--nointeraction"];
-      const child = spawn(BW_BIN.bin, loginArgs, { env: bwEnv });
+      const child = spawn(BW_BIN.bin, loginArgs, { env: bwEnv, windowsHide: true });
+      child.on("error", () => resolve());
       let out = "", err = "";
       child.stdout.on("data", c => out += c);
       child.stderr.on("data", c => err += c);
@@ -178,7 +199,7 @@ function createVaultService({ config, db, kvGet, kvSet, log, spawn = defaultSpaw
         }
         resolve(); // always non-fatal
       });
-    });
+    }));
   }
 
   async function syncBitwardenItems(session) {
@@ -355,6 +376,10 @@ function createVaultService({ config, db, kvGet, kvSet, log, spawn = defaultSpaw
     VAULT_IDLE_MS,
     VAULT_MASTER_PASSWORD,
     BW_BIN,
+    withBwLock,
+    // Read the session after acquiring the queue: an unlock ahead of us may
+    // replace it while this diagnostic waits.
+    readDoctorStatus: () => withBwLock(() => runBw(["status"], vaultSession.bwSession, { timeoutMs: doctorTimeoutMs })),
     vaultSession,
     selectVaultSecret,
     clearVaultTimer,
@@ -372,4 +397,4 @@ function createVaultService({ config, db, kvGet, kvSet, log, spawn = defaultSpaw
   };
 }
 
-module.exports = { createVaultService };
+module.exports = { createVaultService, detectBwBin };

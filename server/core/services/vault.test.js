@@ -183,3 +183,71 @@ test("syncBitwardenItems maps bw's item/folder shape into the app's vault-items 
   assert.deepEqual(kvGet("vault-items").value[0].service, "Grafana");
   assert.deepEqual(kvGet("vault-folders").value, [{ id: "f1", name: "Infra" }]);
 });
+
+
+test("Doctor status waits for unlock and lookup; CLI tasks never overlap", async () => {
+  const children = [], commands = [];
+  const { kvGet, kvSet } = kvStore();
+  const vault = createVaultService({ config: baseConfig(), db: fakeDb(), kvGet, kvSet, log: silentLog(),
+    spawn: (_bin, args) => {
+      const child = new EventEmitter(); child.stdout = new EventEmitter(); child.stderr = new EventEmitter();
+      child.kill = () => child.emit("close", null);
+      children.push(child); commands.push(args.at(0)); return child;
+    },
+  });
+  const unlock = vault.bw(["unlock", "test-password"]);
+  const lookup = vault.bw(["get", "password", "item"]);
+  const doctor = vault.readDoctorStatus();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(children.length, 1);
+  children[0].emit("close", 0); await unlock;
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(children.length, 2);
+  children[1].emit("close", 0); await lookup;
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(children.length, 3);
+  children[2].stdout.emit("data", '{"status":"locked"}'); children[2].emit("close", 0);
+  assert.equal(await doctor, '{"status":"locked"}');
+  assert.deepEqual(commands, ["unlock", "get", "status"]);
+});
+
+test("Doctor timeout kills its child and holds the queue until the child closes", async () => {
+  const { kvGet, kvSet } = kvStore(); const children = [];
+  let notifyKilled;
+  const killed = new Promise(resolve => { notifyKilled = resolve; });
+  const vault = createVaultService({ config: baseConfig(), db: fakeDb(), kvGet, kvSet, log: silentLog(), doctorTimeoutMs: 5,
+    spawn: () => {
+      const child = new EventEmitter(); child.stdout = new EventEmitter(); child.stderr = new EventEmitter();
+      child.kill = () => { child.killed = true; notifyKilled(); };
+      children.push(child); return child;
+    },
+  });
+  const status = vault.readDoctorStatus();
+  const rejected = assert.rejects(status, /ETIMEDOUT/);
+  const next = vault.bw(["status"]);
+  await killed;
+  assert.equal(children.length, 1); assert.equal(children[0].killed, true);
+  children[0].emit("close", null); await rejected;
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(children.length, 2);
+  children[1].emit("close", 0); await next;
+});
+
+test("Doctor reads the current session after the unlock ahead of it completes", async () => {
+  const { kvGet, kvSet } = kvStore();
+  let release, statusEnv;
+  const vault = createVaultService({ config: baseConfig(), db: fakeDb(), kvGet, kvSet, log: silentLog(),
+    spawn: (_bin, _args, options) => {
+      statusEnv = options.env;
+      const child = new EventEmitter(); child.stdout = new EventEmitter(); child.stderr = new EventEmitter();
+      process.nextTick(() => { child.stdout.emit("data", '{"status":"unlocked"}'); child.emit("close", 0); });
+      return child;
+    },
+  });
+  const unlock = vault.withBwLock(() => new Promise(resolve => { release = resolve; }));
+  const doctor = vault.readDoctorStatus();
+  await new Promise(resolve => setImmediate(resolve));
+  vault.vaultSession.bwSession = "new-session";
+  release(); await unlock; await doctor;
+  assert.equal(statusEnv.BW_SESSION, "new-session");
+});

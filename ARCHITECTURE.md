@@ -379,6 +379,15 @@ future Team service is a separate deployment and authorization boundary: it
 must not copy a teammate's database, connector credentials, or local filesystem
 state. See [ADR-013](docs/adr/013-cli-local-and-team-boundary.md).
 
+## System Doctor
+
+`server/core/services/doctor.js` keeps read-only diagnostics in memory, with
+injected probes and unref timers shortly after startup and every 15 minutes.
+`server/routes/doctor.js` exposes authenticated `GET /api/doctor` and
+`POST /api/doctor/run`. Concurrent checks join one run. Bitwarden CLI commands
+share the vault queue; connectors contribute their last stored results without
+provider calls.
+
 ## Operational constraints
 
 - Network access and connector credentials determine available data.
@@ -401,6 +410,8 @@ state. See [ADR-013](docs/adr/013-cli-local-and-team-boundary.md).
 | server/app.js | Express factory, shared authorization, health, and API context. |
 | server/server.js | Executable server composition and legacy route integration. |
 | server/routes/ai-settings.js | AI provider settings, model discovery, prompt context, tool calling, and chat SSE. |
+| server/core/services/doctor.js | Read-only, in-memory machine diagnostics with injected probes and unref startup/15-minute scheduling. |
+| server/routes/doctor.js | Authenticated GET /api/doctor and POST /api/doctor/run; concurrent checks join one run. |
 | server/core/assistant-tools.js | Validated read/write tool catalog used by the Assistant and approval executor. |
 | server/core/ | Configuration, database, migrations, errors, logging, and services. |
 | server/connectors/ | Connector manifests, SDK preview, packages, and tests. |

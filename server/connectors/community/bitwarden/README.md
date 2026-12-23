@@ -51,6 +51,13 @@ an exception for the caller to handle.
 never appear in a process list or in the connector's logs. There is a test
 asserting the secret is absent from the spawned arguments.
 
+In the server composition, API-key login also takes the vault service's shared
+CLI lock. The same queue serializes unlocks, credential lookups and Doctor's
+read-only status check. Doctor reads `bw status` at most once per run with a
+45-second timeout; it never logs in, unlocks or syncs, and never updates the
+connector's saved test/sync result. A locked vault is a normal warning without
+an attention badge.
+
 Auto-login fires only when **both** halves of a key are configured **and** the CLI
 reports `unauthenticated`. A `locked` vault already has a session; logging in
 again would be wrong, and there is a test for that too.

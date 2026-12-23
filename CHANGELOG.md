@@ -109,6 +109,10 @@ Semantic Versioning, beginning with prereleases before the first stable release.
 
 ### Added
 
+- Settings > System > Doctor reports external program availability, module
+  readiness, approval password setup, and installed package consistency in
+  English and Spanish. Read-only checks run after startup, every 15 minutes,
+  or on request, with repair guidance and accessible attention indicators.
 - Devices can connect through an optional SSH jump host, with separate vault or
   manually entered passwords for each hop, hop-specific retry prompts, and
   copied SSH commands that include the jump route. Session reuse distinguishes
@@ -423,6 +427,9 @@ Semantic Versioning, beginning with prereleases before the first stable release.
 
 ### Fixed
 
+- The install instructions use `npm ci --ignore-scripts`. Without it npm compiles
+  better-sqlite3 from source, which fails on Windows without Visual Studio Build
+  Tools and leaves `server/node_modules` empty.
 - "Next" on paginated lists did nothing on the Blocks page. The page rebuilt its
   filtered list on every render, and pagination went back to the first page
   whenever the list's reference changed — in the same instant it had moved

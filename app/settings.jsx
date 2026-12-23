@@ -47,6 +47,7 @@ const NAV_GROUPS = [
     { id: "builder",    label: "Builder",      icon: "builder" },
   ] },
   { id: "system", title: "Sistema",    items: [
+    { id: "doctor", label: "Doctor", icon: "doctor" },
     { id: "sync",       label: "Sincronización", icon: "sync" },
     { id: "backup",     label: "Respaldos",      icon: "backup" },
   ] },
@@ -883,6 +884,82 @@ function PasswordField({ value, onChange, visible, onToggle, autoComplete, place
   );
 }
 
+
+function DoctorAttentionDot() {
+  return <span role="img" aria-label={st("doctor.attention")} title={st("doctor.attention")} style={{ display: "inline-block", width: 7, height: 7, borderRadius: "50%", background: "var(--warn)", marginLeft: 5 }} />;
+}
+window.DoctorAttentionDot = DoctorAttentionDot;
+
+function DoctorPane({ doctorReport }) {
+  const [report, setReport] = useState(doctorReport);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const [copyState, setCopyState] = useState("");
+  const mounted = useRef(true);
+  const load = useCallback(async (manual = false) => {
+    setBusy(true); setError(null);
+    try {
+      const value = await window.HQ_API.request(manual ? "/api/doctor/run" : "/api/doctor", manual ? { method: "POST" } : {});
+      if (!mounted.current) return;
+      setReport(value);
+      window.dispatchEvent(new CustomEvent("hq:doctor-report", { detail: value }));
+    } catch (e) { if (mounted.current) setError(e.status === 404 ? "restart" : "failed"); }
+    finally { if (mounted.current) setBusy(false); }
+  }, []);
+  useEffect(() => { mounted.current = true; if (!doctorReport) load(); return () => { mounted.current = false; }; }, [load]);
+  useEffect(() => { if (doctorReport) setReport(doctorReport); }, [doctorReport]);
+  // The first check starts a few seconds after the server does, and the shell
+  // polls every few minutes: follow an unfinished check until it has a result.
+  const unfinished = Boolean(report && (report.running || !report.checkedAt));
+  useEffect(() => {
+    if (!unfinished || busy || error) return;
+    const timer = window.setTimeout(() => load(), 4000);
+    return () => window.clearTimeout(timer);
+  }, [unfinished, busy, error, report, load]);
+  const copy = async command => {
+    try { await navigator.clipboard.writeText(command); setCopyState("copied"); }
+    catch { setCopyState("copyFailed"); }
+  };
+  const isConnector = c => c.id.startsWith("connector-");
+  // One connection of a type needs no number; the second one onwards does.
+  const connectorLabel = c => c.params.number > 1
+    ? st("doctor.connector", "", { ...c.params, type: st("doctor.type." + c.params.type) })
+    : st("doctor.type." + c.params.type);
+  const offConnectors = (report?.checks || []).filter(c => isConnector(c) && c.status === "off");
+  const rowsFor = group => (report?.checks || [])
+    .filter(c => c.group === group && !offConnectors.includes(c))
+    .sort((a, b) => priority[a.status] - priority[b.status]);
+  const priority = { error: 0, warn: 1, ok: 2, off: 3 };
+  return <>
+    <Section title={st("settings.pane.doctor")} desc={st("doctor.description")}>
+      <Row label={st("doctor.lastChecked")} desc={report?.checkedAt ? new Date(report.checkedAt).toLocaleString(window.I18N.getLocale?.()) : st("doctor.never")} last>
+        <button type="button" style={actionButton()} disabled={busy || report?.running} aria-busy={busy || report?.running || false} onClick={() => load(true)}>{st(busy || report?.running ? "doctor.checking" : "doctor.run")}</button>
+      </Row>
+      {!report && !error && <div role="status" style={{ padding: 16 }}>{st("doctor.loading")}</div>}
+      {error && <div role="alert" style={{ padding: 16 }}><p>{st("doctor." + error)}</p><button type="button" style={actionButton()} disabled={busy} onClick={() => load()}>{st("settings.retry")}</button></div>}
+      {report && <div role="status" style={{ padding: 16 }}>{["ok", "warn", "error", "off"].map(status => st("doctor.status." + status) + ": " + report.summary[status]).join(" \u00b7 ")}</div>}
+    </Section>
+    {["programs", "modules", "lintaya"].map(group => <Section key={group} title={st("doctor.group." + group)}>
+      {rowsFor(group).map((c, index, rows) => {
+        const problem = c.status === "warn" || c.status === "error";
+        const label = isConnector(c) ? connectorLabel(c) : st("doctor.name." + c.id);
+        return <Row key={c.id} label={<>{label}{c.version && <span style={{ marginLeft: 8, fontWeight: 400 }}>{c.version}</span>}</>}
+          leading={<span aria-hidden="true">{{ ok: "\u2713", warn: "\u26a0", error: "\u2715", off: "\u25cb" }[c.status]}</span>}
+          desc={<><div>{st("doctor.status." + c.status)} {"\u00b7"} {st("doctor.code." + c.code, "", c.params)}</div>
+            {c.usedBy?.length > 0 && <div>{st("doctor.usedBy", "", { modules: c.usedBy.map(id => st("doctor.use." + id)).join(", ") })}</div>}
+            {problem && <div>{st("doctor.fix." + (c.code === "program_missing" ? c.id : c.code))}</div>}
+            {problem && c.command && <code style={{ overflowWrap: "anywhere" }}>{c.command}</code>}</>}
+          last={index === rows.length - 1 && !(group === "modules" && offConnectors.length)}>
+          {problem && c.command && <button type="button" style={actionButton()} aria-label={st("doctor.copyFor", "", { name: label })} onClick={() => copy(c.command)}>{st("doctor.copy")}</button>}
+        </Row>;
+      })}
+      {group === "modules" && offConnectors.length > 0 && <Row label={st("doctor.offConnectors")}
+        leading={<span aria-hidden="true">{"\u25cb"}</span>} desc={offConnectors.map(connectorLabel).join(", ")} last />}
+    </Section>)}
+    {copyState && <p role="status">{st("doctor." + copyState)}</p>}
+  </>;
+}
+
 function BackupPane() {
   const [exportPassword, setExportPassword] = useState("");
   const [importPassword, setImportPassword] = useState("");
@@ -966,7 +1043,7 @@ function BackupPane() {
 }
 
 // ── Shell ─────────────────────────────────────────────────────────────────────
-function SettingsView({ hiddenRoutes, onToggleRoute, navOrderIds, onReorderNav, tweaks, onSetTweak }) {
+function SettingsView({ doctorReport, hiddenRoutes, onToggleRoute, navOrderIds, onReorderNav, tweaks, onSetTweak }) {
   const [pane, setPane] = useState("profile");
   const [query, setQuery] = useState("");
   // El rail medía 216 px fijos sin punto de corte, así que a 393 px se comía
@@ -1015,6 +1092,7 @@ function SettingsView({ hiddenRoutes, onToggleRoute, navOrderIds, onReorderNav, 
     sync:       <SyncPane />,
     builder:    <><BuilderPane /><LiveBuildLoaderSection /></>,
     backup:     <BackupPane />,
+    doctor:     <DoctorPane doctorReport={doctorReport} />,
     about:      <AboutPane />,
   };
   const activeItem = visible.find(i => i.id === active) || ALL_PANES.find(i => i.id === active);
@@ -1057,7 +1135,7 @@ function SettingsView({ hiddenRoutes, onToggleRoute, navOrderIds, onReorderNav, 
                     cursor: "pointer", textAlign: "left", fontFamily: "inherit",
                   }}
                 >
-                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{item.label}</span>
+                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{item.label}</span>{item.id === "doctor" && doctorReport?.attention && <DoctorAttentionDot />}
                 </button>
               );
             })}

@@ -50,6 +50,29 @@ changes presentation only; it does not change the stored inventory.
 
 ## System
 
+### Doctor
+
+Open **System > Doctor** to see Programs, Modules, and Lintaya checks, with
+problems first in each group. Each row includes a text status, detected version
+where available, uses, and repair instructions. **Copy** copies a suggested
+command; it never runs it. Stop Lintaya before running a dependency reinstall.
+
+**Check again** runs read-only diagnostics and shows the last checked time.
+Checks also run shortly after startup and every 15 minutes. The browser reads
+the cached report at most once every three minutes during normal shell polling.
+Doctor never installs, configures, logs in, unlocks, or synchronizes. Connector
+rows summarize the last saved test/sync; they do not contact providers.
+Connectors that are not configured share one row. The
+Bitwarden row additionally reads CLI status and server health, without changing
+the vault session. A missing optional program and a normally locked vault do
+not light the accessible attention dots on Doctor or the Settings gear.
+
+The report checks Git, VS Code, Python, the bundled or global Bitwarden CLI,
+Node.js compatibility, the approval password, and installed package versions
+against the server lockfile. Skipped optional/platform packages are ignored.
+Reports remain in memory and exclude credentials, personal paths, and raw errors.
+If the server predates these routes, the pane asks you to restart Lintaya.
+
 ### Synchronization
 
 Automatic synchronization runs on the server, not in the browser. Enable or

@@ -3,6 +3,8 @@ const QRPayload = require("../../app/qr-payload.js");
 
 function generateOpenAPISpec({ connectors = [] } = {}) {
   const paths = {
+    "/api/doctor": { get: { tags: ["System"], summary: "Read the last in-memory Doctor report and running state", security: [{ bearerAuth: [] }], responses: { "200": { description: "Read-only machine diagnostics", content: { "application/json": { schema: { $ref: "#/components/schemas/DoctorReport" } } } }, "401": { $ref: "#/components/responses/Unauthorized" } } } },
+    "/api/doctor/run": { post: { tags: ["System"], summary: "Run read-only diagnostics or join the current check", security: [{ bearerAuth: [] }], responses: { "200": { description: "Completed Doctor report", content: { "application/json": { schema: { $ref: "#/components/schemas/DoctorReport" } } } }, "401": { $ref: "#/components/responses/Unauthorized" } } } },
     // Health
     "/api/health": {
       get: {
@@ -904,6 +906,17 @@ function generateOpenAPISpec({ connectors = [] } = {}) {
     servers: [{ url: "/", description: "Current Lintaya origin" }],
     components: {
       schemas: {
+        DoctorReport: {
+          type: "object", required: ["checkedAt", "running", "attention", "summary", "checks"],
+          properties: {
+            checkedAt: { type: "string", format: "date-time", nullable: true }, running: { type: "boolean" }, attention: { type: "boolean" },
+            summary: { type: "object", required: ["ok", "warn", "error", "off"], properties: Object.fromEntries(["ok", "warn", "error", "off"].map(key => [key, { type: "integer", minimum: 0 }])) },
+            checks: { type: "array", items: { type: "object", required: ["id", "group", "status", "code", "attention"], properties: {
+              id: { type: "string" }, group: { type: "string", enum: ["programs", "modules", "lintaya"] }, status: { type: "string", enum: ["ok", "warn", "error", "off"] },
+              code: { type: "string" }, attention: { type: "boolean" }, version: { type: "string" }, usedBy: { type: "array", items: { type: "string" } }, params: { type: "object", additionalProperties: true }, command: { type: "string" },
+            } } },
+          },
+        },
         PublicAIContext: {
           type: "object",
           additionalProperties: false,

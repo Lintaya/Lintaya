@@ -24,6 +24,7 @@ const path = require("node:path");
 const https = require("node:https");
 const http = require("node:http");
 const { spawn } = require("node:child_process");
+const { findPythonBin } = require("../core/services/python-bin");
 const { openDatabase, REPOSITORY_MIGRATIONS } = require("../core/database");
 const { analyzeRepository } = require("../analysis");
 const { gitlabRequest } = require("../connectors/community/gitlab");
@@ -530,20 +531,7 @@ function registerReposRoutes({
   }
 
   function findNetworkToolsPythonBin(clonePath) {
-    // El venv propio del repo (con sus dependencias, p. ej. Flask) va antes que
-    // el runtime genérico de Codex — ese último no tiene por qué traer los
-    // paquetes que este proyecto específico necesita.
-    const candidates = [
-      config.networkTools.servicePython,
-      clonePath ? path.join(clonePath, ".venv", "Scripts", "python.exe") : null,
-      clonePath ? path.join(clonePath, "venv", "Scripts", "python.exe") : null,
-      config.networkTools.python,
-      PYTHON_BIN,
-    ].filter(Boolean);
-    for (const candidate of candidates) {
-      if (candidate && fs.existsSync(candidate)) return candidate;
-    }
-    return null;
+    return findPythonBin(config, clonePath);
   }
 
   async function probeNetworkToolsHealth() {

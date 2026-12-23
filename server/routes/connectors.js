@@ -496,7 +496,7 @@ function registerConnectorsRoutes({
     res.json({ ok: true });
   });
 
-  app.get("/api/connectors/status", requireAuth, (req, res) => {
+  function getStoredConnectorStatus() {
     // Batch-fetch all connector KV data in a single SQL query
     const allConnectorData = kvGetByPrefix("connector-");
     const allVcenterData   = kvGetByPrefix("vcenter-data-");
@@ -586,8 +586,9 @@ function registerConnectorsRoutes({
       log:           allConnectorData["connector-log-anthropic"] || [],
     };
 
-    res.json(result);
-  });
+    return result;
+  }
+  app.get("/api/connectors/status", requireAuth, (req, res) => res.json(getStoredConnectorStatus()));
 
   // Cada conector puede fijar su propio intervalo (kv "connector-sync-intervals" =
   // { [id]: minutos }) en vez de heredar el del grupo fast/slow — se edita desde el
@@ -915,6 +916,7 @@ function registerConnectorsRoutes({
     res.locals.auditMessage = `Importar conexiones (${okCount}/${results.length} ok)`;
     res.json({ results });
   });
+  return { getStoredConnectorStatus };
 }
 
 module.exports = { registerConnectorsRoutes };

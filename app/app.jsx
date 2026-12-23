@@ -944,6 +944,7 @@ function App() {
   // custom page (CustomPageView) can resolve its block ids without every page
   // re-fetching both endpoints on its own.
   const [blockCatalog, setBlockCatalog] = useState([]);
+  const [doctorReport, setDoctorReport] = useState(null);
 
   // The Connectors badge counts the connectors whose last sync came back "ok".
   // That changes after every sync — a manual one from any connector card, or the
@@ -953,8 +954,17 @@ function App() {
   // view, and every 30 s like the other live badges.
   useEffect(() => {
     let cancelled = false;
+    let doctorCheckedAt = 0;
+    let doctorPending = false;
+    const acceptDoctor = event => { if (!cancelled) setDoctorReport(event.detail); };
+    window.addEventListener("hq:doctor-report", acceptDoctor);
     const refreshConnectorCount = () => {
       if (document.visibilityState === "hidden") return;
+      if (!doctorPending && Date.now() - doctorCheckedAt >= 180000) {
+        doctorCheckedAt = Date.now();
+        doctorPending = true;
+        window.HQ_API.request("/api/doctor").then(value => { if (!cancelled) setDoctorReport(value); }).catch(() => {}).finally(() => { doctorPending = false; });
+      }
       Promise.all([
         window.HQ_API.request("/api/connectors").catch(() => null),
         window.HQ_API.request("/api/connectors/status").catch(() => ({})),
@@ -975,6 +985,7 @@ function App() {
     return () => {
       cancelled = true;
       window.clearInterval(timer);
+      window.removeEventListener("hq:doctor-report", acceptDoctor);
       window.removeEventListener("hq:connector-config-changed", refreshConnectorCount);
       document.removeEventListener("visibilitychange", refreshConnectorCount);
     };
@@ -1294,6 +1305,7 @@ function App() {
       {/* Sidebar desktop */}
       {!isMobile && (
         <Sidebar
+          doctorAttention={Boolean(doctorReport?.attention)}
           route={route}
           setRoute={setRoute}
           onOpenCmd={() => setCmdOpen(true)}
@@ -1331,7 +1343,7 @@ function App() {
       {isMobile && mobileNavOpen && (
         <div className="mobile-drawer-backdrop" onClick={() => setMobileNavOpen(false)} style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,.48)", zIndex: 80 }}>
           <div className="mobile-drawer" role="dialog" aria-modal="true" aria-label={t("shell.primaryNav")} onClick={e => e.stopPropagation()} style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 288, maxWidth: "86vw", background: "var(--surface)", boxShadow: "8px 0 28px -12px rgba(0,0,0,.4)", overflow: "hidden" }}>
-            <Sidebar profileName={tweaks.profileName || DEFAULT_PROFILE.name} profileRole={tweaks.profileRole || t("profile.defaultRole")} route={route} setRoute={setRoute} onClose={() => setMobileNavOpen(false)} onOpenCmd={() => { setMobileNavOpen(false); setCmdOpen(true); }} style="spacious" dark={!!tweaks.dark} hiddenRoutes={hiddenRoutes} navOrderIds={navOrderIds} onHideEntry={hideSidebarEntry} onMoveEntry={moveNavEntry} connectorModules={connectorModules} modulePages={modulePages} dashboards={dashboards} sshSessions={sshSessions} sshSessionStatuses={sshSessionStatuses} onFocusSession={handleFocusSSHSession} dynamicBadges={{ vms: liveVMs ? String(liveVMs.filter(v => v.monitoringEnabled !== false).length) : "", hosts: liveHosts ? String(liveHosts.length) : "", devices: deviceCount > 0 ? String(deviceCount) : "", connectors: connectorCount > 0 ? String(connectorCount) : "", calls: callsCount > 0 ? String(callsCount) : "", containers: containersCount > 0 ? String(containersCount) : "", blockCatalog: blockCatalogCount > 0 ? String(blockCatalogCount) : "", approvals: pendingApprovalCount > 0 ? String(pendingApprovalCount) : "", tags: tagCount > 0 ? String(tagCount) : "" }} />
+            <Sidebar doctorAttention={Boolean(doctorReport?.attention)} profileName={tweaks.profileName || DEFAULT_PROFILE.name} profileRole={tweaks.profileRole || t("profile.defaultRole")} route={route} setRoute={setRoute} onClose={() => setMobileNavOpen(false)} onOpenCmd={() => { setMobileNavOpen(false); setCmdOpen(true); }} style="spacious" dark={!!tweaks.dark} hiddenRoutes={hiddenRoutes} navOrderIds={navOrderIds} onHideEntry={hideSidebarEntry} onMoveEntry={moveNavEntry} connectorModules={connectorModules} modulePages={modulePages} dashboards={dashboards} sshSessions={sshSessions} sshSessionStatuses={sshSessionStatuses} onFocusSession={handleFocusSSHSession} dynamicBadges={{ vms: liveVMs ? String(liveVMs.filter(v => v.monitoringEnabled !== false).length) : "", hosts: liveHosts ? String(liveHosts.length) : "", devices: deviceCount > 0 ? String(deviceCount) : "", connectors: connectorCount > 0 ? String(connectorCount) : "", calls: callsCount > 0 ? String(callsCount) : "", containers: containersCount > 0 ? String(containersCount) : "", blockCatalog: blockCatalogCount > 0 ? String(blockCatalogCount) : "", approvals: pendingApprovalCount > 0 ? String(pendingApprovalCount) : "", tags: tagCount > 0 ? String(tagCount) : "" }} />
           </div>
         </div>
       )}
@@ -1430,7 +1442,7 @@ function App() {
           {route === "containers" && <ContainersView onNavigate={setRoute} onOpenConsole={handleOpenContainerConsole} />}
           {route === "sshlogs"    && <SshLogsView />}
           {route === "approvals"  && <window.ApprovalCenterView />}
-          {route === "settings"   && <SettingsView hiddenRoutes={hiddenRoutes} onToggleRoute={toggleRoute} navOrderIds={navOrderIds} onReorderNav={reorderNav} tweaks={tweaks} onSetTweak={setTweak} />}
+          {route === "settings"   && <SettingsView doctorReport={doctorReport} hiddenRoutes={hiddenRoutes} onToggleRoute={toggleRoute} navOrderIds={navOrderIds} onReorderNav={reorderNav} tweaks={tweaks} onSetTweak={setTweak} />}
           {!isKnownRoute(route, availableModules, activeModulePages, activeDashboards) && <NotFoundView onHome={() => setRoute("home")} />}
         </RouteErrorBoundary>
         </div>
@@ -1543,7 +1555,7 @@ function SyncBeamEdge({ x }) {
   );
 }
 
-function Sidebar({ route, setRoute, onOpenCmd, onClose, style, dark = false, hiddenRoutes = [], navOrderIds = null, onHideEntry, onMoveEntry, onToggleCollapse, onFold, dynamicBadges = {},
+function Sidebar({ doctorAttention = false, route, setRoute, onOpenCmd, onClose, style, dark = false, hiddenRoutes = [], navOrderIds = null, onHideEntry, onMoveEntry, onToggleCollapse, onFold, dynamicBadges = {},
   connectorModules = [], modulePages = [], dashboards = [], profileName = DEFAULT_PROFILE.name, profileRole = window.I18N.t("profile.defaultRole"),
   sshSessions = [], sshSessionStatuses = {}, onFocusSession }) {
   const locale = window.I18N.useLocale();
@@ -2147,7 +2159,7 @@ function Sidebar({ route, setRoute, onOpenCmd, onClose, style, dark = false, hid
               style={{ background: route === "settings" ? "color-mix(in srgb, var(--accent) 10%, var(--surface))" : "none", border: 0, cursor: "pointer", color: route === "settings" ? "var(--accent)" : "var(--muted-fg)", padding: 4, borderRadius: 5 }}
               title={t("nav.settings.label")}
             >
-              {ICONS.settings}
+              {ICONS.settings}{doctorAttention && <window.DoctorAttentionDot />}
             </button>
           </div>
         ) : (

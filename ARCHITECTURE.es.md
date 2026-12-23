@@ -390,6 +390,15 @@ individuales. Un servicio Team futuro es un límite independiente de despliegue 
 autorización: no debe copiar base de datos, credenciales de conectores ni estado
 de filesystem local de otra persona. Consulta [ADR-013](docs/adr/013-cli-local-and-team-boundary.es.md).
 
+## Doctor del sistema
+
+`server/core/services/doctor.js` mantiene el diagnóstico de solo lectura en
+memoria, con sondas inyectadas y temporizadores unref al iniciar y cada 15
+minutos. `server/routes/doctor.js` expone `GET /api/doctor` y
+`POST /api/doctor/run`, ambos autenticados. Las revisiones concurrentes
+comparten una ejecución. El CLI de Bitwarden usa la cola de la bóveda; los
+conectores aportan sus últimos resultados guardados sin llamadas a proveedores.
+
 ## Restricciones operativas
 
 - El acceso de red y credenciales de conector determinan datos disponibles.
@@ -413,6 +422,8 @@ de filesystem local de otra persona. Consulta [ADR-013](docs/adr/013-cli-local-a
 | server/app.js | Factory Express, autorización compartida, health y contexto API. |
 | server/server.js | Composición ejecutable del servidor e integración de rutas legacy. |
 | server/routes/ai-settings.js | Settings de proveedores IA, descubrimiento de modelos, contexto de prompt, tool calling y SSE de chat. |
+| server/core/services/doctor.js | Diagnóstico de solo lectura en memoria, con sondas inyectadas y temporizadores unref al iniciar y cada 15 minutos. |
+| server/routes/doctor.js | GET /api/doctor y POST /api/doctor/run autenticados; las revisiones concurrentes comparten una ejecución. |
 | server/core/assistant-tools.js | Catálogo validado de tools read/write usado por Assistant y el ejecutor de aprobaciones. |
 | server/core/ | Configuración, base, migraciones, errores, logs y servicios. |
 | server/connectors/ | Manifiestos, vista previa SDK, paquetes y pruebas de conectores. |
