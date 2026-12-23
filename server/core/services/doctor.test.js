@@ -223,3 +223,64 @@ test("configured Python runtime is required; global Bitwarden version also takes
   assert.equal(locked, 1);
   assert.equal(report.checks.find(c => c.id === "python").status, "error");
 });
+
+// ── La comprobación de versión dentro del Doctor ─────────────────────────────
+// La lógica de comparación se prueba en version-check.test.js. Esto cubre solo
+// el acoplamiento: que el estado llegue bien al informe y, sobre todo, que
+// apagada no encienda el punto de atención.
+
+const versionCheckStub = state => ({ check: async () => state });
+
+test("the version check is absent unless the Doctor is given one", async () => {
+  const { doctor } = fixture();
+  const report = await doctor.run();
+  assert.equal(report.checks.find(c => c.id === "version"), undefined);
+});
+
+test("a version check that is off carries no attention", async () => {
+  // Quien nunca la encendió no debe ver nunca el punto de aviso por su causa.
+  const { doctor } = fixture({ versionCheck: versionCheckStub({ state: "off" }), appVersion: "0.1.0" });
+  const report = await doctor.run();
+  const check = report.checks.find(c => c.id === "version");
+  assert.equal(check.status, "off");
+  assert.equal(check.code, "version_off");
+  assert.equal(check.attention, false);
+  assert.equal(report.attention, false);
+});
+
+test("a newer published version warns and names both versions", async () => {
+  const { doctor } = fixture({ appVersion: "0.1.0-beta.1",
+    versionCheck: versionCheckStub({ state: "outdated", latest: "v0.2.0", current: "0.1.0-beta.1" }) });
+  const check = (await doctor.run()).checks.find(c => c.id === "version");
+  assert.equal(check.status, "warn");
+  assert.equal(check.code, "version_outdated");
+  assert.equal(check.params.latest, "v0.2.0");
+  assert.equal(check.params.current, "0.1.0-beta.1");
+});
+
+test("being up to date is ok and reports the running version", async () => {
+  const { doctor } = fixture({ appVersion: "0.2.0",
+    versionCheck: versionCheckStub({ state: "current", latest: "v0.2.0", current: "0.2.0" }) });
+  const check = (await doctor.run()).checks.find(c => c.id === "version");
+  assert.equal(check.status, "ok");
+  assert.equal(check.version, "0.2.0");
+  assert.equal(check.attention, false);
+});
+
+test("a failed update check warns and never turns the Doctor red", async () => {
+  // No tener internet no es un fallo de esta instalación.
+  const { doctor } = fixture({ appVersion: "0.2.0", versionCheck: versionCheckStub({ state: "unknown", detail: "fetch failed" }) });
+  const check = (await doctor.run()).checks.find(c => c.id === "version");
+  assert.equal(check.status, "warn");
+  assert.equal(check.code, "version_unknown");
+});
+
+test("a version check that throws cannot take the whole Doctor down", async () => {
+  const { doctor } = fixture({ appVersion: "0.2.0",
+    versionCheck: { check: async () => { throw new Error("boom"); } } });
+  const report = await doctor.run();
+  assert.equal(report.checks.find(c => c.id === "version").status, "warn");
+  // El resto del informe sigue entero.
+  assert.ok(report.checks.find(c => c.id === "packages"));
+  assert.doesNotMatch(JSON.stringify(report), /boom/);
+});

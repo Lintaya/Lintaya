@@ -96,6 +96,7 @@ const { createSecretStore, configureDefaultSecretStore } = require("./core/servi
 const { getConnectorConfig } = require("./core/services/connector-store");
 const { registerBackupRoutes } = require("./routes/backups");
 const { createDoctor } = require("./core/services/doctor");
+const { createVersionCheck } = require("./core/services/version-check");
 const { registerDoctorRoutes } = require("./routes/doctor");
 const { bwApiKeyLogin } = require("./connectors/community/bitwarden/client");
 const { registerHumanApprovalRoutes } = require("./routes/human-approval");
@@ -1352,8 +1353,10 @@ const { getStoredConnectorStatus } = registerConnectorsRoutes({
 registerActionsRoutes({
   app, requireAuth, registry: actionRegistry, publicActionShape, executeAction, resolveConnectorType, sendAppError,
 });
-const doctor = createDoctor({ config, vault, humanApproval, kvGet, getConnectorStatus: getStoredConnectorStatus });
-registerDoctorRoutes({ app, requireAuth, doctor, sendAppError });
+const versionCheck = createVersionCheck({ kvGet, kvSet });
+const doctor = createDoctor({ config, vault, humanApproval, kvGet, getConnectorStatus: getStoredConnectorStatus,
+  versionCheck, appVersion: APP_VERSION });
+registerDoctorRoutes({ app, requireAuth, doctor, sendAppError, kvGet, kvSet, auditActivity });
 registerHumanApprovalRoutes({ app, requireAuth, humanApproval, sendAppError });
 registerApprovalRoutes({ app, requireAuth, approvalStore, executeAction, runWriteTool, kvGet, kvSet, humanApproval, sendAppError });
 // Builder tools for external agents (MCP, CLI): reads run, writes wait in the Approval Center.

@@ -36,6 +36,7 @@ function createDoctor({ config, vault, humanApproval, getConnectorStatus, kvGet 
   setTimeout: later = setTimeout, clearTimeout: cancel = clearTimeout,
   setInterval: repeat = setInterval, clearInterval: stopRepeat = clearInterval,
   nodeVersion = process.versions.node, platform = process.platform, arch = process.arch,
+  versionCheck = null, appVersion = "",
   satisfies = satisfiesNodeEngines,
 }) {
   let report = { checkedAt: null, running: false, attention: false,
@@ -160,6 +161,20 @@ function createDoctor({ config, vault, humanApproval, getConnectorStatus, kvGet 
       add("packages", "lintaya", mismatches.length ? "error" : "ok", mismatches.length ? "packages_mismatch" : "packages_ready",
         mismatches.length ? { params: { count: mismatches.length }, command: INSTALL_COMMAND } : {});
     } catch { add("packages", "lintaya", "error", "packages_unreadable", { command: INSTALL_COMMAND }); }
+    // Is a newer Lintaya published? Off unless asked for, and then only a warn:
+    // having no internet, or GitHub being down, is not a fault in this install,
+    // so it never becomes an error. "off" carries no attention, so a user who
+    // never turned this on is never nagged by it.
+    if (versionCheck) {
+      try {
+        const result = await versionCheck.check(appVersion);
+        const status = { off: "off", current: "ok", outdated: "warn", unknown: "warn" }[result.state] || "warn";
+        add("version", "lintaya", status, `version_${result.state}`, {
+          ...(result.current ? { version: result.current } : {}),
+          ...(result.latest ? { params: { latest: result.latest, current: result.current } } : {}),
+        });
+      } catch { add("version", "lintaya", "warn", "version_unknown"); }
+    }
     const summary = { ok: 0, warn: 0, error: 0, off: 0 };
     for (const c of checks) summary[c.status]++;
     report = { checkedAt: new Date(clock()).toISOString(), running: false, summary, checks, attention: checks.some(c => c.attention) };

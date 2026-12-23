@@ -893,6 +893,7 @@ window.DoctorAttentionDot = DoctorAttentionDot;
 const MIN_BUSY_MS = 600;
 
 function DoctorPane({ doctorReport }) {
+  const [versionCheck, setVersionCheck] = useState(false);
   const [report, setReport] = useState(doctorReport);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -918,6 +919,21 @@ function DoctorPane({ doctorReport }) {
   }, []);
   useEffect(() => { mounted.current = true; if (!doctorReport) load(); return () => { mounted.current = false; }; }, [load]);
   useEffect(() => { if (doctorReport) setReport(doctorReport); }, [doctorReport]);
+  useEffect(() => {
+    window.HQ_API.request("/api/settings/version-check")
+      .then(value => { if (mounted.current) setVersionCheck(value?.enabled === true); })
+      .catch(() => {}); // Un ajuste que no se pudo leer se queda apagado.
+  }, []);
+  // Al cambiarlo se vuelve a revisar: el Doctor ya puede decir algo distinto, y
+  // esperar 15 minutos al siguiente ciclo parecería que el interruptor no hizo
+  // nada.
+  const setVersionCheckEnabled = async enabled => {
+    setVersionCheck(enabled);
+    try {
+      await window.HQ_API.request("/api/settings/version-check", { method: "PUT", body: { enabled } });
+      load(true);
+    } catch { if (mounted.current) setVersionCheck(!enabled); }
+  };
   // The first check starts a few seconds after the server does, and the shell
   // polls every few minutes: follow an unfinished check until it has a result.
   const unfinished = Boolean(report && (report.running || !report.checkedAt));
@@ -945,8 +961,13 @@ function DoctorPane({ doctorReport }) {
   const priority = { error: 0, warn: 1, ok: 2, off: 3 };
   return <>
     <Section title={st("settings.pane.doctor")} desc={st("doctor.description")}>
-      <Row label={st("doctor.lastChecked")} desc={report?.checkedAt ? new Date(report.checkedAt).toLocaleString(window.I18N.getLocale?.()) : st("doctor.never")} last>
+      <Row label={st("doctor.lastChecked")} desc={report?.checkedAt ? new Date(report.checkedAt).toLocaleString(window.I18N.getLocale?.()) : st("doctor.never")}>
         <button type="button" style={actionButton()} disabled={checking} aria-busy={checking} onClick={() => load(true)}>{st(checking ? "doctor.checking" : "doctor.run")}</button>
+      </Row>
+      {/* Apagado de fábrica: es lo único de Lintaya que sale a internet por su
+          cuenta, y la descripción lo dice en vez de esconderlo. */}
+      <Row label={st("doctor.versionCheck")} desc={st("doctor.versionCheckDescription")} last>
+        <Toggle checked={versionCheck} label={st("doctor.versionCheck")} onChange={setVersionCheckEnabled} />
       </Row>
       {!report && !error && <div role="status" style={{ padding: 16 }}>{st("doctor.loading")}</div>}
       {error && <div role="alert" style={{ padding: 16 }}><p>{st("doctor." + error)}</p><button type="button" style={actionButton()} disabled={busy} onClick={() => load()}>{st("settings.retry")}</button></div>}

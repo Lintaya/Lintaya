@@ -7,7 +7,18 @@ Semantic Versioning, beginning with prereleases before the first stable release.
 
 ## [Unreleased]
 
-## [0.1.0-beta.2] - 2026-12-23
+### Added
+
+- Settings → System → Doctor can tell you when a newer Lintaya has been
+  published. It is off by default and says plainly what turning it on does:
+  Lintaya asks GitHub once an hour, and GitHub sees this machine's public IP.
+  Off, Lintaya still reaches the internet only when you ask it to.
+- The Assistant's badge now reports whether its provider actually answers,
+  rather than only whether one is configured.
+
+### Fixed
+
+- The Assistant no longer claims to be LIVE when its provider is unreachable.
 
 ### Security
 
