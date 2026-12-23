@@ -26,7 +26,7 @@ CLI y una API HTTP en una aplicación pequeña de Node.js.
 La aplicación se ejecuta localmente y conserva su estado en el servidor de
 Lintaya. No es un servicio alojado multi-tenant.
 
-> **Estado: pre-release (`0.1.0-beta.1`).** Las APIs públicas, contratos de
+> **Estado: pre-release (`0.1.0-beta.2`).** Las APIs públicas, contratos de
 > conectores, acciones y analizadores todavía están estabilizándose. No uses
 > esta beta con credenciales de producción que no hayas revisado.
 
@@ -50,7 +50,8 @@ servidor local conserva el control sobre credenciales, estado y sincronización.
 
 ## Qué puedes hacer
 
-- Conectar GitHub, GitLab, Bitbucket, Outline, Plane, Portainer o Bitwarden.
+- Conectar GitHub, GitLab, Bitbucket, Outline, Plane, Portainer, Bitwarden,
+  Cloudflare o LinkedIn.
 - Organizar información sincronizada en Blocks, Boards y Dashboards.
 - Usar módulos de conectores como repositorios, contenedores y contraseñas
   cuando la conexión correspondiente esté configurada.

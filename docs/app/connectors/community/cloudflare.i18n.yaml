@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record (docs/app/connectors/community/cloudflare.md).
+# After confirming both documents say the same thing, refresh with:
+# node scripts/verify-translation-pairing.mjs --write docs/app/connectors/community/cloudflare.md
+
+docs/app/connectors/community/cloudflare.md: 3e842675cb14462a92d365717dfae8e139d30994
+docs/app/connectors/community/cloudflare.es.md: 75ab8a118e4b1e9058f1f3ff6830a9459964183a

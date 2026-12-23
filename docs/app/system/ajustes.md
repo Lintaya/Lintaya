@@ -23,6 +23,10 @@ server may resolve the configuration through LiteLLM, an OpenAI-compatible
 endpoint, Ollama, opencode, or another supported provider. Save applies the
 configuration immediately; remove clears the saved provider settings.
 
+The badge in the Assistant says whether that provider answers: **Live**,
+**Offline**, **Checking**, or **Unverified** when Lintaya has no way to check it
+before the first message.
+
 ## Application
 
 ### Appearance
@@ -47,6 +51,13 @@ navigation group; moving an item changes its order within the application.
 
 Select the default layout for the VM list: table, cards, or compact grid. This
 changes presentation only; it does not change the stored inventory.
+
+### Builder
+
+Allow or block dynamic QR codes, off by default, and set the public base URL
+their short links use. If that URL points to localhost or a private network,
+Lintaya warns you, because a phone elsewhere cannot open it. See
+[QR codes](../block/qr.md).
 
 ## System
 
@@ -73,6 +84,11 @@ against the server lockfile. Skipped optional/platform packages are ignored.
 Reports remain in memory and exclude credentials, personal paths, and raw errors.
 If the server predates these routes, the pane asks you to restart Lintaya.
 
+**Tell me about new versions** is off by default. When on, Doctor asks GitHub at
+most once an hour whether a newer Lintaya has been published, and shows a warning
+if there is one. GitHub sees this machine's public IP. Lintaya never updates
+itself.
+
 ### Synchronization
 
 Automatic synchronization runs on the server, not in the browser. Enable or
@@ -83,7 +99,7 @@ interval from its detail panel.
 ### Backups
 
 Export an encrypted `.lhq` backup containing primary data, connector
-configuration, and repository settings. The backup password must have at least
+configuration, dynamic QR links, and repository settings. The backup password must have at least
 12 characters and is never stored by Lintaya. The master password and the
 Bitwarden session are not exported.
 
@@ -94,6 +110,10 @@ Restoring replaces the current data. Before restoring, Lintaya creates an
 encrypted recovery point on the server and locks the vault. Type `RESTORE` to
 confirm the irreversible replacement, then restart Lintaya after a successful
 restore.
+
+Backups made with 0.1.0-beta.2 or earlier do not contain dynamic QR links.
+Restoring one keeps the links already on that server; to move your links to
+another machine, export a new backup.
 
 ## Information
 

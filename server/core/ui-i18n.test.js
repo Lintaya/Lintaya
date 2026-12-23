@@ -179,3 +179,11 @@ test("every assistant health state has a translation in both languages", () => {
     }
   }
 });
+
+// The sweep over app/*.jsx only sees literal keys, so a key built at runtime
+// could exist in one language and silently use its fallback in the other.
+test("both languages define exactly the same keys", () => {
+  const { es, en } = runtime().window.I18N.strings;
+  assert.deepEqual(Object.keys(es).filter(key => !(key in en)), [], "missing in English");
+  assert.deepEqual(Object.keys(en).filter(key => !(key in es)), [], "missing in Spanish");
+});

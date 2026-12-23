@@ -37,9 +37,10 @@ certificado autofirmado (por ejemplo, un vCenter interno), define también
 
 ## Qué hay disponible hoy
 
-Cada acción registrada, en los 13 tipos de conector, es una herramienta — 31
-en total. Ocho son escritas a mano, con valor real agregado sobre una llamada
-de acción cruda (resúmenes derivados, filtrado):
+Cada acción registrada de los tipos de conector que tienes instalados es una
+herramienta. Otras ocho están escritas a mano, con valor real agregado sobre una
+llamada de acción cruda (resúmenes derivados, filtrado). Las `vcenter_` necesitan
+el conector de vCenter, que se instala aparte:
 
 ```text
 vcenter_summary          vms/hosts/clusters/datastores counts, last sync
@@ -52,11 +53,11 @@ bitwarden_list_items     names/users/folders — never passwords
 bitwarden_get_password   requires the vault already unlocked via the Passwords page
 ```
 
-Las otras 24 se generan directo desde el Registro de acciones, una
+El resto se genera directo desde el Registro de acciones, una
 herramienta por acción, nombradas `<connectorTypeId>_<actionId>` —
 `gitlab_sync`, `github_status`, `plane_create-issue`, `plane_delete-issue`,
-`outline_delete-document`, y así para Bitbucket, Portainer, Qportal, Outlook,
-Outlook Local y Anthropic. Cada una acepta un `connectionId` opcional además
+`outline_delete-document`, y así para los demás conectores, incluidos los que
+instales aparte. Cada una acepta un `connectionId` opcional además
 de los campos propios de la acción, con el id del tipo como valor por
 defecto — pasa uno distinto para apuntar a una conexión extra del mismo tipo
 (por ejemplo `gitlab2`, "GitLab CICD").
@@ -68,6 +69,9 @@ acciones destructivas (como `delete-document` de Outline y `delete-issue` de
 Plane) primero devuelven `pending-approval`. Solo se ejecutan cuando una persona
 local revisa la solicitud exacta en **Approval Center**; un agente no puede
 aprobar su propia solicitud, porque hace falta una contraseña que solo tienes tú.
+
+`search` busca un texto en Dashboards, Boards, el contenido de los Blocks y los
+elementos de conectores ya sincronizados.
 
 ## Crear Boards, Blocks y Dashboards
 
@@ -171,7 +175,13 @@ propuesta muestra el estado de la aprobación y un botón **Revisar**, así que
 puedes tener la conversación del agente de un lado y aprobar desde Lintaya del
 otro. El panel se oculta solo diez minutos después del último paso del agente.
 
+Para ver todos los agentes y no solo el último, abre **Agentes** al pie de la
+barra lateral. Muestra cada sesión con su cliente, cuándo empezó y sus pasos, la
+más reciente primero y sin el límite de diez minutos. Muestra trabajo, no
+conexiones: cada cliente lanza su propio proceso MCP, así que un agente que se
+conectó pero aún no ha llamado a ninguna herramienta no aparece.
+
 Solo se reportan el título de la herramienta y ese resumen, nunca sus
 argumentos ni los datos que devolvió. El registro vive en la memoria del
-servidor (los últimos 200 pasos); la auditoría sigue en **Logs** y en el
+servidor (los últimos 200 pasos) y se vacía al reiniciarlo; la auditoría sigue en **Logs** y en el
 **Approval Center**.

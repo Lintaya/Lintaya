@@ -29,8 +29,8 @@ The catalog currently classifies types by tier and lifecycle.
 | Stable, beta, development, deprecated | Lifecycle signal for compatibility expectations. |
 | Instantiable | The type allows additional configured connections. |
 
-GitLab, GitHub, Bitbucket, Outline, Portainer, Qportal, Outlook, Outlook
-Local, and Plane are instantiable. vCenter, Bitwarden, Anthropic, and UCS
+GitLab, GitHub, Bitbucket, Outline, Portainer, Cloudflare, LinkedIn, Qportal,
+Outlook, Outlook Local, and Plane are instantiable. vCenter, Bitwarden, Anthropic, and UCS
 Manager are intentionally single-instance types today.
 
 Lintaya ships the community tier: see [Community

@@ -30,8 +30,8 @@ El catálogo actualmente clasifica tipos por nivel y ciclo de vida.
 | Stable, beta, development, deprecated | Señal de ciclo de vida para expectativas de compatibilidad. |
 | Instantiable | El tipo permite conexiones configuradas adicionales. |
 
-GitLab, GitHub, Bitbucket, Outline, Portainer, Qportal, Outlook, Outlook
-Local y Plane son instantiable. vCenter, Bitwarden, Anthropic y UCS Manager
+GitLab, GitHub, Bitbucket, Outline, Portainer, Cloudflare, LinkedIn, Qportal,
+Outlook, Outlook Local y Plane son instantiable. vCenter, Bitwarden, Anthropic y UCS Manager
 son tipos de instancia única intencionalmente por ahora.
 
 Lintaya entrega el nivel community: la lista completa está en [Conectores

@@ -2,5 +2,5 @@
 # After confirming both documents say the same thing, refresh with:
 # node scripts/verify-translation-pairing.mjs --write docs/app/connectors/community/introduccion.md
 
-docs/app/connectors/community/introduccion.md: 120150ca88a441992b9c663279294e967e72334b
-docs/app/connectors/community/introduccion.es.md: 72d871e193a1d27659232cd9a5d97decdfb8069a
+docs/app/connectors/community/introduccion.md: d4ce61601dfb058334c9aacb5774ff86235b3b07
+docs/app/connectors/community/introduccion.es.md: 9d0457037e5c1c608ef76b9edb438d4ad9da72d6

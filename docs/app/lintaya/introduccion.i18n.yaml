@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record (docs/app/lintaya/introduccion.md).
+# After confirming both documents say the same thing, refresh with:
+# node scripts/verify-translation-pairing.mjs --write docs/app/lintaya/introduccion.md
+
+docs/app/lintaya/introduccion.md: 16606fc10cdcaccb33ac34ca633582bdfe60a804
+docs/app/lintaya/introduccion.es.md: 5925d53ffca69833a9d89f3a04fb00f06fe0ea00

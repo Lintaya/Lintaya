@@ -17,7 +17,7 @@ Semantic Versioning, beginning with prereleases before the first stable release.
 - Settings → System → Doctor can tell you when a newer Lintaya has been
   published. It is off by default and says plainly what turning it on does:
   Lintaya asks GitHub once an hour, and GitHub sees this machine's public IP.
-  Off, Lintaya still reaches the internet only when you ask it to.
+  Off, Lintaya does not contact GitHub to look for versions.
 - The Assistant's badge now reports whether its provider actually answers,
   rather than only whether one is configured.
 
@@ -27,6 +27,11 @@ Semantic Versioning, beginning with prereleases before the first stable release.
 - Encrypted backups now include dynamic QR links. They were left out, so after
   restoring on another machine every printed dynamic QR code stopped working.
   Older backups still restore, and leave the QR links already there untouched.
+- Spanish interface texts no longer mix two forms of address, and the delete
+  connection dialog has its missing accents. Thirty icon names that existed
+  only in Spanish are now defined in English too.
+- The server package reports the same version as the product. It had stayed at
+  0.1.0-beta.1 when 0.1.0-beta.2 was published.
 
 ### Security
 

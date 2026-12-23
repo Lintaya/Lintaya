@@ -35,9 +35,10 @@ internal vCenter), also set `NODE_TLS_REJECT_UNAUTHORIZED: "0"`.
 
 ## What's available today
 
-Every registered action, across all 13 connector types, is a tool — 31 in
-total. Eight are hand-written, with real added value over a raw action call
-(derived summaries, filtering):
+Every registered action of the connector types you have installed is a tool.
+Eight more are hand-written, with real added value over a raw action call
+(derived summaries, filtering). The `vcenter_` ones need the vCenter connector,
+which is installed separately:
 
 ```text
 vcenter_summary          vms/hosts/clusters/datastores counts, last sync
@@ -50,10 +51,10 @@ bitwarden_list_items     names/users/folders — never passwords
 bitwarden_get_password   requires the vault already unlocked via the Passwords page
 ```
 
-The other 24 are generated straight from the Action Registry, one tool per
+The rest are generated straight from the Action Registry, one tool per
 action, named `<connectorTypeId>_<actionId>` — `gitlab_sync`, `github_status`,
-`plane_create-issue`, `plane_delete-issue`, `outline_delete-document`, and so on for Bitbucket,
-Portainer, Qportal, Outlook, Outlook Local, and Anthropic. Each accepts an
+`plane_create-issue`, `plane_delete-issue`, `outline_delete-document`, and so on
+for every other connector, including those you install separately. Each accepts an
 optional `connectionId` on top of the action's own input fields, defaulting
 to the type id itself — pass a different one to target an extra connection of
 the same type (e.g. `gitlab2`, "GitLab CICD").
@@ -65,6 +66,9 @@ Outline's `delete-document` and Plane's `delete-issue`) return
 `pending-approval` first. They run only after a local human reviews the exact
 request in **Approval Center**; agents cannot approve their own
 requests, because approving needs a password that only you have.
+
+`search` looks for a text across Dashboards, Boards, Block content and the
+connector items already synchronized.
 
 ## Building Boards, Blocks and Dashboards
 
@@ -164,6 +168,12 @@ approval's state and a **Review** button, so you can keep the agent's
 transcript on one side and approve from Lintaya on the other. The panel hides
 itself ten minutes after the agent's last step.
 
+To see every agent instead of only the latest one, open **Agents** at the foot
+of the sidebar. It lists each session with its client, when it started, and its
+steps, most recent first and with no ten-minute limit. It shows work, not
+connections: each client starts its own MCP process, so an agent that has
+connected but not yet called a tool does not appear.
+
 Only the tool's title and that summary are reported, never the tool's
 arguments or the data it returned. The feed lives in the server's memory (the
-last 200 steps); the audit trail stays in **Logs** and the **Approval Center**.
+last 200 steps) and is cleared when it restarts; the audit trail stays in **Logs** and the **Approval Center**.

@@ -13,6 +13,7 @@ de vida `beta`.
 | [Cloudflare](cloudflare.es.md) | `cloudflare` | Sí | web-analytics.read |
 | [GitHub](github.es.md) | `github` | Sí | repositories.read, repositories.clone, pull-requests.read, deployments.read, workflows.read, commits.read |
 | [GitLab](gitlab.es.md) | `gitlab` | Sí | repositories.read, repositories.clone, pull-requests.read, deployments.read, workflows.read, commits.read |
+| [LinkedIn](linkedin.es.md) | `linkedin` | Sí | profile.read, posts.create, posts.delete |
 | [Outline](outline.es.md) | `outline` | Sí | collections.read, documents.read, documents.write, documents.delete |
 | [Plane.so](plane.es.md) | `plane` | Sí | projects.read, projects.write, issues.read, issues.write, modules.write, members.read, members.write |
 | [Portainer](portainer.es.md) | `portainer` | Sí | containers.read, endpoints.read, logs.read |

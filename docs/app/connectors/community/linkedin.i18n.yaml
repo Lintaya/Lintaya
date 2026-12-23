@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record (docs/app/connectors/community/linkedin.md).
+# After confirming both documents say the same thing, refresh with:
+# node scripts/verify-translation-pairing.mjs --write docs/app/connectors/community/linkedin.md
+
+docs/app/connectors/community/linkedin.md: f827c33d5090755c8fdc150165172f2760631a0c
+docs/app/connectors/community/linkedin.es.md: d6374fc39c0ecea95161deacd445a377a591905d

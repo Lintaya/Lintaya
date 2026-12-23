@@ -23,6 +23,10 @@ servidor puede resolver la configuración mediante LiteLLM, un endpoint
 compatible con OpenAI, Ollama, opencode u otro proveedor compatible. Guardar
 aplica la configuración de inmediato; quitar elimina la configuración guardada.
 
+La insignia del Asistente dice si ese proveedor responde: **En línea**, **Sin
+conexión**, **Comprobando**, o **Sin comprobar** cuando Lintaya no tiene forma de
+verificarlo antes del primer mensaje.
+
 ## Aplicación
 
 ### Apariencia
@@ -49,6 +53,13 @@ orden dentro de la aplicación.
 Selecciona el diseño predeterminado de la lista de VMs: tabla, tarjetas o
 cuadrícula compacta. Solo cambia la presentación; no modifica el inventario
 guardado.
+
+### Builder
+
+Permite o bloquea los códigos QR dinámicos, desactivados por defecto, y define la
+URL base pública que usan sus enlaces cortos. Si esa URL apunta a localhost o a
+una red privada, Lintaya te avisa, porque un teléfono externo no podrá abrirla.
+Consulta [Códigos QR](../block/qr.es.md).
 
 ## Sistema
 
@@ -78,6 +89,11 @@ opcionales o de otras plataformas que se hayan omitido. Los informes viven en
 memoria y excluyen credenciales, rutas personales y errores sin procesar. Si el
 servidor todavía no tiene estas rutas, el panel pide reiniciar Lintaya.
 
+**Avisarme de nuevas versiones** está desactivado por defecto. Al activarlo,
+Doctor consulta a GitHub como máximo una vez por hora si se publicó un Lintaya
+más reciente, y muestra una advertencia si lo hay. GitHub ve la IP pública de
+este equipo. Lintaya nunca se actualiza solo.
+
 ### Sincronización
 
 La sincronización automática se ejecuta en el servidor, no en el navegador.
@@ -88,7 +104,7 @@ Un conector puede definir su intervalo efectivo desde su panel de detalle.
 ### Respaldos
 
 Exporta un respaldo cifrado `.lhq` con los datos principales, la configuración
-de conectores y los ajustes de repositorios. La contraseña debe tener al menos
+de conectores, los enlaces QR dinámicos y los ajustes de repositorios. La contraseña debe tener al menos
 12 caracteres y Lintaya nunca la guarda. La contraseña maestra y la sesión de
 Bitwarden no se exportan.
 
@@ -100,6 +116,10 @@ Restaurar reemplaza los datos actuales. Antes de restaurar, Lintaya crea un
 punto de recuperación cifrado en el servidor y bloquea el vault. Escribe
 `RESTAURAR` para confirmar el reemplazo irreversible y reinicia Lintaya después
 de restaurar correctamente.
+
+Los respaldos creados con 0.1.0-beta.2 o anterior no contienen los enlaces QR
+dinámicos. Restaurar uno conserva los enlaces que ya tenga ese servidor; para
+llevar tus enlaces a otro equipo, exporta un respaldo nuevo.
 
 ## Información
 
