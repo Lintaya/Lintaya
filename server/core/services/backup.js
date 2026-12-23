@@ -18,11 +18,17 @@ const TABLES = {
     kv: ["key", "value", "updated_at"],
     connectors: ["id", "name", "kind", "icon", "color", "endpoint", "auth", "interval", "feeds", "docs", "sample_endpoints", "created_at"],
     vault_items: ["id", "service", "username", "secret", "tags", "url", "notes", "strength", "last_used", "updated_at"],
+    qr_links: ["code", "destination", "active", "created_at", "updated_at", "scan_count", "last_scanned_at"],
   },
   repos: {
     repo_settings: ["project_id", "visible", "clone_path", "pinned", "updated_at"],
   },
 };
+
+// Tables added to the format after its first release. An older backup lacks
+// them, which says nothing about their contents: it must stay restorable, and
+// must leave the rows already on this instance alone.
+const TABLES_ADDED_LATER = new Set(["main.qr_links"]);
 
 class BackupError extends Error {
   constructor(message, code = "INVALID_BACKUP") {
@@ -71,6 +77,7 @@ function validateSnapshot(snapshot) {
       throw new BackupError(`The ${database} database is missing from this backup.`);
     }
     for (const [table, columns] of Object.entries(tables)) {
+      if (snapshot.databases[database][table] === undefined && TABLES_ADDED_LATER.has(`${database}.${table}`)) continue;
       validateRows(snapshot.databases[database][table], columns, `${database}.${table}`);
     }
   }
@@ -134,6 +141,8 @@ async function decryptArchive(archive, password) {
 function replaceDatabase(db, schema, source) {
   const restore = db.transaction((rowsByTable) => {
     for (const [table, columns] of Object.entries(schema)) {
+      // Only a table validateSnapshot() allows to be absent can be missing here.
+      if (rowsByTable[table] === undefined) continue;
       db.prepare(`DELETE FROM ${table}`).run();
       const placeholders = columns.map(() => "?").join(", ");
       const insert = db.prepare(`INSERT INTO ${table} (${columns.join(", ")}) VALUES (${placeholders})`);

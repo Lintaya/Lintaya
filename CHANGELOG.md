@@ -24,6 +24,9 @@ Semantic Versioning, beginning with prereleases before the first stable release.
 ### Fixed
 
 - The Assistant no longer claims to be LIVE when its provider is unreachable.
+- Encrypted backups now include dynamic QR links. They were left out, so after
+  restoring on another machine every printed dynamic QR code stopped working.
+  Older backups still restore, and leave the QR links already there untouched.
 
 ### Security
 
