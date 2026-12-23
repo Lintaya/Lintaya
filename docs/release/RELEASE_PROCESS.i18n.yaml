@@ -2,5 +2,5 @@
 # After confirming both documents say the same thing, refresh with:
 # node scripts/verify-translation-pairing.mjs --write docs/release/RELEASE_PROCESS.md
 
-docs/release/RELEASE_PROCESS.md: 473c981e05797a1a5b15fdf7e90c4ae35be10acb
-docs/release/RELEASE_PROCESS.es.md: be2da3fd43edfeb36f9c62527894269c4ffaa99b
+docs/release/RELEASE_PROCESS.md: 72b11deb38d5234035bdcc01301e75a371d08bbc
+docs/release/RELEASE_PROCESS.es.md: 653bed3396d60e3823e6e7fe75c2e31cb9d05171

@@ -1,6 +1,6 @@
 {
   "name": "lintaya-server",
-  "version": "0.1.0-beta.2",
+  "version": "0.1.0-beta.3",
   "description": "Servidor de Lintaya para administrar y analizar proyectos Git",
   "private": true,
   "license": "Apache-2.0",

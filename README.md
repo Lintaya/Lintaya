@@ -26,7 +26,7 @@ small Node.js application.
 The application runs locally and keeps its state on the Lintaya server. It is
 not a hosted multi-tenant service.
 
-> **Status: pre-release (`0.1.0-beta.2`).** Public APIs, connector contracts,
+> **Status: pre-release (`0.1.0-beta.3`).** Public APIs, connector contracts,
 > actions, and analyzers are still stabilizing. Do not use this beta with
 > unreviewed production credentials.
 

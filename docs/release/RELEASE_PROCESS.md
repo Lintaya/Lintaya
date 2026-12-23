@@ -3,7 +3,7 @@
 English | [Español](RELEASE_PROCESS.es.md)
 
 Status: policy for the first public Lintaya repository and later releases.
-The current product release candidate is 0.1.0-beta.2.
+The current product release candidate is 0.1.0-beta.3.
 
 ## Version sources
 

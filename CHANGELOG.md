@@ -7,6 +7,8 @@ Semantic Versioning, beginning with prereleases before the first stable release.
 
 ## [Unreleased]
 
+## [0.1.0-beta.3] - 2026-12-23
+
 ### Added
 
 - A new Agents screen, at the foot of the sidebar, lists every external
@@ -32,6 +34,8 @@ Semantic Versioning, beginning with prereleases before the first stable release.
   only in Spanish are now defined in English too.
 - The server package reports the same version as the product. It had stayed at
   0.1.0-beta.1 when 0.1.0-beta.2 was published.
+
+## [0.1.0-beta.2] - 2026-12-23
 
 ### Security
 
