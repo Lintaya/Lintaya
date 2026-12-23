@@ -28,7 +28,7 @@ const NAV_ROUTES = [
   { id: "connectors" }, { id: "modules" }, { id: "dashboards" }, { id: "live-build" },
   { id: "repos-gitlab", connectorOwned: true }, { id: "repos-github", connectorOwned: true },
   { id: "repos-bitbucket", connectorOwned: true },
-  { id: "tags" }, { id: "sshlogs" }, { id: "approvals" },
+  { id: "tags" }, { id: "sshlogs" }, { id: "approvals" }, { id: "agents" },
   { id: "calls", connectorOwned: true }, { id: "correo", connectorOwned: true },
 ];
 // settings.jsx loads before this file, so it reads the registry at render time
@@ -153,7 +153,7 @@ const CORE_NAV_ORDER = {
   home: 10, vms: 40, containers: 45,
   hosts: 50, devices: 60, passwords: 75, connectors: 213, "block-catalog": 200,
   modules: 201, dashboards: 202, "live-build": 203,
-  "repos-gitlab": 90, "repos-github": 91, "repos-bitbucket": 92, tags: 210, sshlogs: 211, approvals: 212, calls: 130, correo: 135,
+  "repos-gitlab": 90, "repos-github": 91, "repos-bitbucket": 92, tags: 210, sshlogs: 211, approvals: 212, agents: 214, calls: 130, correo: 135,
 };
 // settings.jsx lo lee al renderizar para ordenar su lista igual que el sidebar.
 window.CORE_NAV_ORDER = CORE_NAV_ORDER;
@@ -1441,6 +1441,7 @@ function App() {
           {route === "containers" && <ContainersView onNavigate={setRoute} onOpenConsole={handleOpenContainerConsole} />}
           {route === "sshlogs"    && <SshLogsView />}
           {route === "approvals"  && <window.ApprovalCenterView />}
+          {route === "agents"     && window.AgentsView && <window.AgentsView />}
           {route === "settings"   && <SettingsView doctorReport={doctorReport} hiddenRoutes={hiddenRoutes} onToggleRoute={toggleRoute} navOrderIds={navOrderIds} onReorderNav={reorderNav} tweaks={tweaks} onSetTweak={setTweak} />}
           {!isKnownRoute(route, availableModules, activeModulePages, activeDashboards) && <NotFoundView onHome={() => setRoute("home")} />}
         </RouteErrorBoundary>
@@ -1686,7 +1687,7 @@ function Sidebar({ route, setRoute, onOpenCmd, onClose, style, dark = false, hid
     devices: ICONS.devices, passwords: ICONS.passwords,
     connectors: ICONS.connectors, modules: ICONS["block-catalog"], dashboards: ICONS.boards,
     "repos-gitlab": ICONS.repos, "repos-github": ICONS.repos, "repos-bitbucket": ICONS.repos,
-    tags: ICONS.tags, sshlogs: ICONS.sshlogs, approvals: ICONS.shield,
+    tags: ICONS.tags, sshlogs: ICONS.sshlogs, approvals: ICONS.shield, agents: ICONS.users,
     calls: ICONS.calls, correo: ICONS.mail, "block-catalog": ICONS.cube, "live-build": ICONS.gauge,
   };
   const ROUTE_BADGES = {
@@ -1803,10 +1804,15 @@ function Sidebar({ route, setRoute, onOpenCmd, onClose, style, dark = false, hid
     navList.push({ kind: "group", group: node.group });
     for (const child of node.children) navList.push({ kind: "item", item: child, nested: true });
   }
-  const bottomNavIds = new Set(["system", "builder"]);
+  // Ids de grupo, y también de entradas sueltas: "agents" es una sola pantalla
+  // y un grupo plegable con un único hijo tendría una flecha que no lleva a
+  // ningún sitio. Si algún día crece, se declara como grupo y esto lo sigue
+  // reconociendo sin cambios.
+  const bottomNavIds = new Set(["system", "builder", "agents"]);
   const isBottomNavEntry = (entry) => {
+    const id = entry.kind === "group" ? entry.group.id : entry.item.id;
     const groupId = entry.kind === "group" ? entry.group.id : groupOf.get(entry.item.id)?.id;
-    return bottomNavIds.has(groupId);
+    return bottomNavIds.has(groupId) || (entry.kind === "item" && !groupId && bottomNavIds.has(id));
   };
   const firstBottomNavIndex = navList.findIndex(isBottomNavEntry);
   // El handle es del sidebar de escritorio, en sus dos modos: desde el rail de

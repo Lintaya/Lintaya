@@ -9,6 +9,11 @@ Semantic Versioning, beginning with prereleases before the first stable release.
 
 ### Added
 
+- A new Agents screen, at the foot of the sidebar, lists every external
+  agent that has worked in Lintaya over MCP: who it was, what it did and
+  when. The floating notice only ever showed the latest session, and only
+  for ten minutes, so an agent that stopped a quarter of an hour ago had
+  nowhere to be seen.
 - Settings → System → Doctor can tell you when a newer Lintaya has been
   published. It is off by default and says plainly what turning it on does:
   Lintaya asks GitHub once an hour, and GitHub sees this machine's public IP.

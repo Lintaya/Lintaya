@@ -142,4 +142,8 @@
   window.AgentIcon = AgentIcon;
   window.useLiveBuildLoader = useLiveBuildLoader;
   window.agentName = client => agentOf(client)?.name || String(client || "").trim();
+  // Nombre y color sin pasar por AgentIcon, que respeta la preferencia de
+  // "loader" y puede dibujar el faro en lugar del agente. Una lista de quién
+  // está trabajando necesita identidad, no la animación de carga.
+  window.agentInfo = client => agentOf(client) || null;
 })();

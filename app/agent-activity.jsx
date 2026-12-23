@@ -168,4 +168,8 @@
   }
 
   window.AgentActivityPanel = AgentActivityPanel;
+  // La pantalla Agentes (app/agents.jsx) pinta los mismos pasos en una lista
+  // completa. Comparten estos ayudantes en vez de copiarlos: si cambia una
+  // fase o un resumen, el aviso flotante y la pantalla no pueden discrepar.
+  window.AgentStepHelpers = { stepTitle, stepDetail, marker, isActive, RECENT_MS, FAST_POLL_MS, SLOW_POLL_MS };
 })();

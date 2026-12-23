@@ -37,6 +37,7 @@ const STATIC_ASSETS = [
   "./app/ssh-logs.jsx",
   "./app/approvals.jsx",
   "./app/agent-activity.jsx",
+  "./app/agents.jsx",
   "./app/screen-control.jsx",
   "./app/agent-icon.jsx",
   "./assets/agents/claude-code.png",
