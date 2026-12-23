@@ -1305,7 +1305,6 @@ function App() {
       {/* Sidebar desktop */}
       {!isMobile && (
         <Sidebar
-          doctorAttention={Boolean(doctorReport?.attention)}
           route={route}
           setRoute={setRoute}
           onOpenCmd={() => setCmdOpen(true)}
@@ -1343,7 +1342,7 @@ function App() {
       {isMobile && mobileNavOpen && (
         <div className="mobile-drawer-backdrop" onClick={() => setMobileNavOpen(false)} style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,.48)", zIndex: 80 }}>
           <div className="mobile-drawer" role="dialog" aria-modal="true" aria-label={t("shell.primaryNav")} onClick={e => e.stopPropagation()} style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 288, maxWidth: "86vw", background: "var(--surface)", boxShadow: "8px 0 28px -12px rgba(0,0,0,.4)", overflow: "hidden" }}>
-            <Sidebar doctorAttention={Boolean(doctorReport?.attention)} profileName={tweaks.profileName || DEFAULT_PROFILE.name} profileRole={tweaks.profileRole || t("profile.defaultRole")} route={route} setRoute={setRoute} onClose={() => setMobileNavOpen(false)} onOpenCmd={() => { setMobileNavOpen(false); setCmdOpen(true); }} style="spacious" dark={!!tweaks.dark} hiddenRoutes={hiddenRoutes} navOrderIds={navOrderIds} onHideEntry={hideSidebarEntry} onMoveEntry={moveNavEntry} connectorModules={connectorModules} modulePages={modulePages} dashboards={dashboards} sshSessions={sshSessions} sshSessionStatuses={sshSessionStatuses} onFocusSession={handleFocusSSHSession} dynamicBadges={{ vms: liveVMs ? String(liveVMs.filter(v => v.monitoringEnabled !== false).length) : "", hosts: liveHosts ? String(liveHosts.length) : "", devices: deviceCount > 0 ? String(deviceCount) : "", connectors: connectorCount > 0 ? String(connectorCount) : "", calls: callsCount > 0 ? String(callsCount) : "", containers: containersCount > 0 ? String(containersCount) : "", blockCatalog: blockCatalogCount > 0 ? String(blockCatalogCount) : "", approvals: pendingApprovalCount > 0 ? String(pendingApprovalCount) : "", tags: tagCount > 0 ? String(tagCount) : "" }} />
+            <Sidebar profileName={tweaks.profileName || DEFAULT_PROFILE.name} profileRole={tweaks.profileRole || t("profile.defaultRole")} route={route} setRoute={setRoute} onClose={() => setMobileNavOpen(false)} onOpenCmd={() => { setMobileNavOpen(false); setCmdOpen(true); }} style="spacious" dark={!!tweaks.dark} hiddenRoutes={hiddenRoutes} navOrderIds={navOrderIds} onHideEntry={hideSidebarEntry} onMoveEntry={moveNavEntry} connectorModules={connectorModules} modulePages={modulePages} dashboards={dashboards} sshSessions={sshSessions} sshSessionStatuses={sshSessionStatuses} onFocusSession={handleFocusSSHSession} dynamicBadges={{ vms: liveVMs ? String(liveVMs.filter(v => v.monitoringEnabled !== false).length) : "", hosts: liveHosts ? String(liveHosts.length) : "", devices: deviceCount > 0 ? String(deviceCount) : "", connectors: connectorCount > 0 ? String(connectorCount) : "", calls: callsCount > 0 ? String(callsCount) : "", containers: containersCount > 0 ? String(containersCount) : "", blockCatalog: blockCatalogCount > 0 ? String(blockCatalogCount) : "", approvals: pendingApprovalCount > 0 ? String(pendingApprovalCount) : "", tags: tagCount > 0 ? String(tagCount) : "" }} />
           </div>
         </div>
       )}
@@ -1555,7 +1554,7 @@ function SyncBeamEdge({ x }) {
   );
 }
 
-function Sidebar({ doctorAttention = false, route, setRoute, onOpenCmd, onClose, style, dark = false, hiddenRoutes = [], navOrderIds = null, onHideEntry, onMoveEntry, onToggleCollapse, onFold, dynamicBadges = {},
+function Sidebar({ route, setRoute, onOpenCmd, onClose, style, dark = false, hiddenRoutes = [], navOrderIds = null, onHideEntry, onMoveEntry, onToggleCollapse, onFold, dynamicBadges = {},
   connectorModules = [], modulePages = [], dashboards = [], profileName = DEFAULT_PROFILE.name, profileRole = window.I18N.t("profile.defaultRole"),
   sshSessions = [], sshSessionStatuses = {}, onFocusSession }) {
   const locale = window.I18N.useLocale();
@@ -2159,7 +2158,13 @@ function Sidebar({ doctorAttention = false, route, setRoute, onOpenCmd, onClose,
               style={{ background: route === "settings" ? "color-mix(in srgb, var(--accent) 10%, var(--surface))" : "none", border: 0, cursor: "pointer", color: route === "settings" ? "var(--accent)" : "var(--muted-fg)", padding: 4, borderRadius: 5 }}
               title={t("nav.settings.label")}
             >
-              {ICONS.settings}{doctorAttention && <window.DoctorAttentionDot />}
+              {/* El punto de atención del Doctor vive solo dentro de Ajustes,
+                  junto a su entrada. Acá avisaba desde cualquier pantalla de
+                  cosas que no siempre son un problema —un conector que falla
+                  puede ser uno que ni se usa—, así que pedía atención sin que
+                  hubiera nada que hacer. Ver DoctorAttentionDot en
+                  settings.jsx. */}
+              {ICONS.settings}
             </button>
           </div>
         ) : (

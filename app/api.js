@@ -160,6 +160,10 @@
   // from this count. Cloning a repository and preparing its environment are
   // the other long waits a connector has, so they light the beam too.
   const SYNC_PATH = /^\/api\/connectors\/.+\/(sync|clone|prepare-env)$/;
+  // Esperas largas que no son de un conector. La revisión manual del Doctor
+  // sondea programas y conexiones y tarda segundos: la misma espera, así que
+  // enciende el mismo haz. Agregar acá cualquier otra que lo merezca.
+  const LONG_WAIT_PATH = /^\/api\/doctor\/run$/;
   let syncsInFlight = 0;
   function announceSyncs(delta) {
     syncsInFlight = Math.max(0, syncsInFlight + delta);
@@ -174,7 +178,7 @@
   }
 
   async function request(path, options = {}) {
-    const isSync = (options.method || "GET") === "POST" && SYNC_PATH.test(path);
+    const isSync = (options.method || "GET") === "POST" && (SYNC_PATH.test(path) || LONG_WAIT_PATH.test(path));
     announceRequest(path, 1);
     if (isSync) announceSyncs(1);
     try {

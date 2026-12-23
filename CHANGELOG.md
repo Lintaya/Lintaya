@@ -7,6 +7,8 @@ Semantic Versioning, beginning with prereleases before the first stable release.
 
 ## [Unreleased]
 
+## [0.1.0-beta.2] - 2026-12-23
+
 ### Security
 
 - Updated es-toolkit in the CLI (GHSA-mc5p-3gj7-h877) and hono in the server
@@ -109,8 +111,68 @@ Semantic Versioning, beginning with prereleases before the first stable release.
   removes the connectors. The pack carries code and never credentials, so each
   machine is still configured once through the UI.
 
+- The service worker's cache key is no longer stored in the tracked `sw.js`.
+  The dev entry-point used to rewrite that file on every start, so a clean clone
+  went dirty just by running the server and each restart produced a meaningless
+  version bump in history. `sw.js` now carries a placeholder and the server
+  injects the real key while serving `/sw.js`
+  (`server/core/services/sw-version.js`): the release version in production, and
+  in development a fingerprint of the client sources, so editing a view retires
+  the stale cache on the next load without restarting the server.
+
+- The committer identity used for commits on local clones is no longer
+  hardcoded in `server/routes/repos.js`. It is now a per-connection setting
+  edited from the connector's detail panel (kv `connector-commit-identity`,
+  `GET`/`POST /api/connectors/:id/commit-identity`), resolved connection → base
+  type → the `GIT_COMMIT_IDENTITY` environment variable, which remains as the
+  headless/CI fallback. Unset by default, in which case git keeps resolving the
+  identity itself. It is deliberately a structured field rather than a line of
+  the connector's AI context: the server applies it to every commit, whether the
+  caller is the user or an agent, so an agent must not be able to redefine it.
+- Public product identity changed from Personal HQ / Personalv2 to Lintaya.
+- Entry point renamed `Personal HQ.html` → `Lintaya.html`; the server keeps a
+  301 redirect from the old path so PWA installs made before the rename keep
+  working.
+- Mobile layouts now collapse dashboard and catalog grids, keep the navigation
+  drawer scrollable, and respect safe areas without overlapping content.
+- The Lintaya logo remains visible in the mobile header on every route.
+- The environment-specific vCenter connector ID `vc-mex` was replaced by the
+  generic `vcenter` ID, with automatic migration of existing local data.
+- Supported Node.js runtime policy moved to maintained LTS lines.
+- Server startup now calls `listen()` only from the executable entrypoint.
+
+
 ### Added
 
+- **QR blocks**, a third block kind beside Connector and IA, built from the
+  Block Builder and usable on Home and in any Board. A block encodes a URL or
+  text, carries the Lintaya mark knocked out of its centre by default, and
+  downloads as SVG or PNG from its panel header. The encoder is vendored
+  (qrcode-generator 2.0.4, MIT) and the SVG renderer is ours, so the module
+  shape, the logo cut-out and the export stay under Lintaya's control and keep
+  working offline.
+  - The error-correction level is not a setting. L/M/Q/H mean nothing to anyone
+    who does not know the format, and choosing wrong breaks the code silently,
+    so it is derived: H whenever a logo is on, otherwise the highest level that
+    does not make the symbol bigger, which is often a free upgrade on short
+    URLs.
+  - The logo is knocked out on an opaque plate that never covers a finder,
+    timing or alignment pattern, and its area is capped against the usable
+    error-correction budget. Where a payload leaves no room, the builder says
+    so instead of quietly dropping the logo.
+- **Dynamic QR links.** A dynamic block encodes a short link back to Lintaya
+  rather than the destination itself: a scan reaches `/r/<code>`, the server
+  looks the code up and answers with the current destination. The printed
+  pattern never changes, so the destination can be repointed without
+  reprinting, and every scan passes through the server and is counted.
+  `/r/<code>` takes no token, because a phone scanning a printed code carries
+  none.
+- **Settings → Application → Builder**, holding system-wide options for the
+  blocks people create here. It starts with a switch for dynamic QR codes,
+  **off by default**: on a Lintaya reached as localhost or a private address,
+  a dynamic code would be printed pointing somewhere no phone can open. The
+  public base URL moved in beside it, and turning the switch on while that
+  address is local or private warns before anything is printed.
 - Settings > System > Doctor reports external program availability, module
   readiness, approval password setup, and installed package consistency in
   English and Spanish. Read-only checks run after startup, every 15 minutes,
@@ -429,6 +491,33 @@ Semantic Versioning, beginning with prereleases before the first stable release.
 
 ### Fixed
 
+- Bitbucket Cloud could not connect when the Workspace field was left empty,
+  even though the form called it optional. Atlassian removed
+  `/2.0/user/permissions/repositories`, and the connection test, the status
+  action and repository sync all fell back to it; with no workspace they now
+  discover them through `/2.0/user/workspaces` and list repositories per
+  workspace. The form also asked for a Bitbucket username and offered app
+  passwords, both of which stopped working: it now asks for the Atlassian
+  account email, explains how to create a scoped API token and which scopes it
+  needs, and rejects a non-email username when saving.
+- Connector failures no longer collapse into one hardcoded Spanish line. The
+  Bitbucket and Portainer connectors tell rejected credentials apart from a
+  missing scope and from a workspace that does not exist, and the server sends
+  a stable code the interface translates when rendering, so the message follows
+  the language setting and changes with it instead of staying frozen in
+  whichever language it was stored in.
+- A QR block appeared with a grey "?" avatar in the Blocks catalog and in the
+  Board editor's block list, which also showed one for IA blocks: both lists
+  drew every block through a connector logo, and these kinds have no connector.
+- The Doctor's "Check again" looked like it did nothing. The check takes about
+  two seconds and the only sign was the button's own label, so it now lights
+  the same sweeping beam along the shell edge that a sync does, holds the busy
+  state long enough to be seen, and dims the summary while those counts are
+  still the previous ones.
+- The Doctor's attention dot no longer appears on the sidebar's settings gear.
+  It followed you from every screen for things that are not always a problem —
+  a connector that fails its last test may be one nobody uses — so it now lives
+  only beside the Doctor entry inside Settings.
 - The install instructions use `npm ci --ignore-scripts`. Without it npm compiles
   better-sqlite3 from source, which fails on Windows without Visual Studio Build
   Tools and leaves `server/node_modules` empty.
@@ -479,38 +568,6 @@ Semantic Versioning, beginning with prereleases before the first stable release.
   their own status and stable `GIT_*` code, so the UI can say what to do about
   it. Git's stderr is still never forwarded to the client - it runs with the
   provider token in `-c http.extraheader`, so the messages are fixed strings.
-
-### Changed
-
-- The service worker's cache key is no longer stored in the tracked `sw.js`.
-  The dev entry-point used to rewrite that file on every start, so a clean clone
-  went dirty just by running the server and each restart produced a meaningless
-  version bump in history. `sw.js` now carries a placeholder and the server
-  injects the real key while serving `/sw.js`
-  (`server/core/services/sw-version.js`): the release version in production, and
-  in development a fingerprint of the client sources, so editing a view retires
-  the stale cache on the next load without restarting the server.
-
-- The committer identity used for commits on local clones is no longer
-  hardcoded in `server/routes/repos.js`. It is now a per-connection setting
-  edited from the connector's detail panel (kv `connector-commit-identity`,
-  `GET`/`POST /api/connectors/:id/commit-identity`), resolved connection → base
-  type → the `GIT_COMMIT_IDENTITY` environment variable, which remains as the
-  headless/CI fallback. Unset by default, in which case git keeps resolving the
-  identity itself. It is deliberately a structured field rather than a line of
-  the connector's AI context: the server applies it to every commit, whether the
-  caller is the user or an agent, so an agent must not be able to redefine it.
-- Public product identity changed from Personal HQ / Personalv2 to Lintaya.
-- Entry point renamed `Personal HQ.html` → `Lintaya.html`; the server keeps a
-  301 redirect from the old path so PWA installs made before the rename keep
-  working.
-- Mobile layouts now collapse dashboard and catalog grids, keep the navigation
-  drawer scrollable, and respect safe areas without overlapping content.
-- The Lintaya logo remains visible in the mobile header on every route.
-- The environment-specific vCenter connector ID `vc-mex` was replaced by the
-  generic `vcenter` ID, with automatic migration of existing local data.
-- Supported Node.js runtime policy moved to maintained LTS lines.
-- Server startup now calls `listen()` only from the executable entrypoint.
 
 ## Release links
 

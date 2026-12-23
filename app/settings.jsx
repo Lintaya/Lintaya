@@ -890,6 +890,8 @@ function DoctorAttentionDot() {
 }
 window.DoctorAttentionDot = DoctorAttentionDot;
 
+const MIN_BUSY_MS = 600;
+
 function DoctorPane({ doctorReport }) {
   const [report, setReport] = useState(doctorReport);
   const [busy, setBusy] = useState(false);
@@ -898,13 +900,21 @@ function DoctorPane({ doctorReport }) {
   const mounted = useRef(true);
   const load = useCallback(async (manual = false) => {
     setBusy(true); setError(null);
+    const startedAt = Date.now();
     try {
       const value = await window.HQ_API.request(manual ? "/api/doctor/run" : "/api/doctor", manual ? { method: "POST" } : {});
       if (!mounted.current) return;
       setReport(value);
       window.dispatchEvent(new CustomEvent("hq:doctor-report", { detail: value }));
     } catch (e) { if (mounted.current) setError(e.status === 404 ? "restart" : "failed"); }
-    finally { if (mounted.current) setBusy(false); }
+    finally {
+      // Una revisión completa tarda ~2s, pero una rápida terminaba antes de que
+      // el estado de carga llegara a verse: parecía que el botón no hacía nada.
+      // Se sostiene un mínimo para que el haz y el texto se perciban.
+      const elapsed = Date.now() - startedAt;
+      if (elapsed < MIN_BUSY_MS) await new Promise(done => window.setTimeout(done, MIN_BUSY_MS - elapsed));
+      if (mounted.current) setBusy(false);
+    }
   }, []);
   useEffect(() => { mounted.current = true; if (!doctorReport) load(); return () => { mounted.current = false; }; }, [load]);
   useEffect(() => { if (doctorReport) setReport(doctorReport); }, [doctorReport]);
@@ -920,6 +930,9 @@ function DoctorPane({ doctorReport }) {
     try { await navigator.clipboard.writeText(command); setCopyState("copied"); }
     catch { setCopyState("copyFailed"); }
   };
+  // `busy` es esta petición; `report.running` es una revisión que arrancó el
+  // servidor por su cuenta. Las dos se ven igual desde aquí.
+  const checking = Boolean(busy || report?.running);
   const isConnector = c => c.id.startsWith("connector-");
   // One connection of a type needs no number; the second one onwards does.
   const connectorLabel = c => c.params.number > 1
@@ -933,11 +946,13 @@ function DoctorPane({ doctorReport }) {
   return <>
     <Section title={st("settings.pane.doctor")} desc={st("doctor.description")}>
       <Row label={st("doctor.lastChecked")} desc={report?.checkedAt ? new Date(report.checkedAt).toLocaleString(window.I18N.getLocale?.()) : st("doctor.never")} last>
-        <button type="button" style={actionButton()} disabled={busy || report?.running} aria-busy={busy || report?.running || false} onClick={() => load(true)}>{st(busy || report?.running ? "doctor.checking" : "doctor.run")}</button>
+        <button type="button" style={actionButton()} disabled={checking} aria-busy={checking} onClick={() => load(true)}>{st(checking ? "doctor.checking" : "doctor.run")}</button>
       </Row>
       {!report && !error && <div role="status" style={{ padding: 16 }}>{st("doctor.loading")}</div>}
       {error && <div role="alert" style={{ padding: 16 }}><p>{st("doctor." + error)}</p><button type="button" style={actionButton()} disabled={busy} onClick={() => load()}>{st("settings.retry")}</button></div>}
-      {report && <div role="status" style={{ padding: 16 }}>{["ok", "warn", "error", "off"].map(status => st("doctor.status." + status) + ": " + report.summary[status]).join(" \u00b7 ")}</div>}
+      {/* Mientras revisa, el resumen sigue mostrando las cuentas anteriores:
+          atenuarlo dice que todavía no son las nuevas. */}
+      {report && <div role="status" style={{ padding: 16, opacity: checking ? 0.45 : 1, transition: "opacity .15s" }}>{["ok", "warn", "error", "off"].map(status => st("doctor.status." + status) + ": " + report.summary[status]).join(" \u00b7 ")}</div>}
     </Section>
     {["programs", "modules", "lintaya"].map(group => <Section key={group} title={st("doctor.group." + group)}>
       {rowsFor(group).map((c, index, rows) => {
