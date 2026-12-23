@@ -16,16 +16,17 @@ privado por LAN/VPN. No despliega un servicio público multi-tenant. Lee
 | Docker (opcional) | Ejecutar un servicio Bitwarden autoalojado. |
 | Acceso de red (opcional) | Llegar a sistemas configurados mediante conectores. |
 
-En Windows, better-sqlite3 puede requerir Visual Studio Build Tools si no hay un
-binario precompilado. Usa una versión LTS de Node.js soportada y ejecuta npm ci
-antes de diagnosticar un problema de herramientas de compilación.
+Instala con `npm ci --ignore-scripts`. better-sqlite3 trae binarios precompilados,
+pero npm intenta compilarlo igualmente si los scripts están activos. En un equipo
+Windows sin Visual Studio Build Tools eso falla y deja `node_modules` vacía. Detén
+Lintaya antes de reinstalar.
 
 ## Iniciar un servidor local de desarrollo
 
 ```powershell
 git clone <repository-url> lintaya
 Set-Location lintaya\server
-npm ci
+npm ci --ignore-scripts
 npm run check
 npm run dev
 ```

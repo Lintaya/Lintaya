@@ -58,7 +58,7 @@ Instala Node.js 22 o 24, luego ejecuta el servidor desde el repositorio:
 
 ```powershell
 Set-Location server
-npm ci
+npm ci --ignore-scripts
 Copy-Item start-dev.example.js start-dev.js
 node .\start-dev.js
 ```

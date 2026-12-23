@@ -71,7 +71,7 @@ Requirements: Git, Node.js 22 or 24, and npm. Node.js 24 is preferred.
 ```powershell
 git clone <repository-url> lintaya
 Set-Location lintaya\server
-npm ci
+npm ci --ignore-scripts
 npm run check
 npm run dev
 ```

@@ -19,11 +19,11 @@ instructions: |
   `server/vault-seed.js`, `bitwarden/settings.env`. `.example` files exist to recreate them.
 scripts:
   - name: Setup
-    command: Set-Location server; npm install
+    command: Set-Location server; npm install --ignore-scripts
     triggers:
       - session.create
   - name: Run
-    command: Set-Location server; if (-not (Test-Path node_modules\express)) { npm install }; npm run dev
+    command: Set-Location server; if (-not (Test-Path node_modules\express)) { npm install --ignore-scripts }; npm run dev
   - name: Archive cleanup
     command: if (Test-Path server\node_modules) { Remove-Item -Recurse -Force server\node_modules }
     triggers:

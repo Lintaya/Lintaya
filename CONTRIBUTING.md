@@ -24,7 +24,7 @@ browser-loaded React/JSX; the server, package lock, and tests live in `server/`.
 ```bash
 git clone <your-fork-url> lintaya
 cd lintaya/server
-npm ci
+npm ci --ignore-scripts
 npm run check
 ```
 
