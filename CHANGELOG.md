@@ -9,6 +9,8 @@ Semantic Versioning, beginning with prereleases before the first stable release.
 
 ### Security
 
+- Updated es-toolkit in the CLI (GHSA-mc5p-3gj7-h877) and hono in the server
+  (GHSA-fchq-xxfc-3c5m) to patched versions.
 - The Bitwarden CLI now runs with patched copies of koa, papaparse and parse5
   (GHSA-hmmp-q352-cg4j, GHSA-2m3w-6mh6-8j3w, GHSA-wp8c-jm64-5g84). On Node.js 22
   the server needs 22.12 or later.
