@@ -1,0 +1,8 @@
+# False positives in the Git history, one exact finding per line:
+# commit:file:rule:line. Never add a real credential here; rotate it instead.
+#
+# These two are the Git hashes of the public Cloudflare pages, written by
+# scripts/verify-translation-pairing.mjs. "cloudflare" next to 40 characters
+# looks like a Cloudflare API key. The page has no i18n record for that reason.
+c570ed738b6957f4c6a24b35b9d1d5adac7da9c1:docs/app/connectors/community/cloudflare.i18n.yaml:cloudflare-api-key:5
+c570ed738b6957f4c6a24b35b9d1d5adac7da9c1:docs/app/connectors/community/cloudflare.i18n.yaml:cloudflare-api-key:6
