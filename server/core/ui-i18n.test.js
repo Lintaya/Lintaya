@@ -165,3 +165,17 @@ test("approval empty state and container timestamps render in the selected langu
     assert.ok(!text.includes("{count}"));
   }
 });
+
+// El test de arriba recorre las llamadas a I18N.t con una clave literal. El
+// badge del Asistente la arma al vuelo, "ui.assistant.health." + estado, así
+// que ninguna de esas comprobaciones la alcanza: un estado sin traducir
+// mostraría la clave cruda en pantalla y la suite seguiría en verde.
+test("every assistant health state has a translation in both languages", () => {
+  const { strings } = runtime().window.I18N;
+  for (const state of ["live", "offline", "checking", "unknown"]) {
+    for (const locale of ["en", "es"]) {
+      const key = `ui.assistant.health.${state}`;
+      assert.ok(strings[locale][key], `missing ${locale} translation for ${key}`);
+    }
+  }
+});

@@ -22,6 +22,7 @@ const {
   toAnthropicTools, toOpenAITools,
 } = require("../core/assistant-tools");
 const { ASSISTANT_CONNECTOR_TYPE_ID } = require("./approvals");
+const { redactText } = require("../core/services/secrets");
 
 // A tool round-trip is: model asks to call a read tool -> server runs it ->
 // result goes back to the model -> model answers or asks for another tool.
@@ -694,6 +695,33 @@ function registerAISettingsRoutes({ app, requireAuth, kvGet, kvSet, kvGetByPrefi
     kvSet("ai-config", next);
     log.info(`[ai] provider config saved (${provider})`);
     res.json(buildPublicProviderState({ kvGet, env }));
+  });
+
+  // GET /api/settings/ai/health — does the saved provider actually answer?
+  //
+  // The Assistant used to badge itself LIVE from `configured` alone, which only
+  // means a provider is saved: it stayed green with the provider switched off.
+  // This contacts it. Listing models is the probe because it is free — a
+  // completion would bill tokens — and because every OpenAI-compatible server
+  // exposes it. A provider kind that cannot be probed answers "unknown" rather
+  // than claiming to be live.
+  //
+  // The timeout is short on purpose. A slow model is not an offline one: a cold
+  // 26B model takes ~30s for its first reply but answers /models immediately,
+  // so this says nothing about how long a reply will take.
+  app.get("/api/settings/ai/health", requireAuth, async (req, res) => {
+    const provider = resolveChatProvider({ kvGet, env });
+    if (!provider) return res.json({ status: "unknown", detail: "not-configured" });
+    if (provider.kind !== "openai" || !provider.baseUrl) {
+      return res.json({ status: "unknown", detail: "not-probeable", label: provider.label });
+    }
+    try {
+      await fetchOpenAICompatibleModels({ baseUrl: provider.baseUrl, apiKey: provider.apiKey, timeoutMs: 3000 });
+      return res.json({ status: "live", label: provider.label });
+    } catch (err) {
+      // redactText keeps the key out of a message that echoes the request.
+      return res.json({ status: "offline", label: provider.label, detail: redactText(String(err.message || err), [provider.apiKey]) });
+    }
   });
 
   // POST /api/settings/ai/models — probe a provider's server for the models it

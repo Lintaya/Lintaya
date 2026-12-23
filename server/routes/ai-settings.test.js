@@ -588,3 +588,47 @@ test("one approved dashboard bundle creates the complete hierarchy", async () =>
   assert.deepEqual(env.get("dashboards")[0].boardIds, env.get("module-pages").map(board => board.id));
   env.close();
 });
+
+// ── GET /api/settings/ai/health ──────────────────────────────────────────────
+// El badge del Asistente decía "Live" con solo haber un proveedor guardado.
+// Estas pruebas fijan que ahora hable con el proveedor de verdad, y que no
+// invente un "live" cuando no puede comprobarlo.
+
+// Un puerto que nadie escucha: el sondeo tiene que fallar, no colgarse.
+const DEAD_BASE_URL = "http://127.0.0.1:9/v1";
+
+test("ai health requires auth", async () => {
+  const { app } = setup();
+  const response = await request(app, "GET", "/api/settings/ai/health");
+  assert.equal(response.status, 401);
+});
+
+test("ai health is unknown when nothing is configured", async () => {
+  const { app } = setup();
+  const response = await request(app, "GET", "/api/settings/ai/health", { headers: { authorization: "Bearer test-token" } });
+  assert.equal(response.status, 200);
+  assert.equal(response.json().status, "unknown");
+  assert.equal(response.json().detail, "not-configured");
+});
+
+test("ai health reports offline when the provider refuses the connection", async () => {
+  const { app } = setup({ kvSeed: { "ai-config": { provider: "ollama", baseUrl: DEAD_BASE_URL, model: "m" } } });
+  const response = await request(app, "GET", "/api/settings/ai/health", { headers: { authorization: "Bearer test-token" } });
+  assert.equal(response.status, 200);
+  assert.equal(response.json().status, "offline");
+});
+
+test("ai health never leaks the API key in its detail", async () => {
+  const apiKey = "sk-no-debe-aparecer-jamas";
+  const { app } = setup({ kvSeed: { "ai-config": { provider: "compatible", baseUrl: DEAD_BASE_URL, apiKey, model: "m" } } });
+  const response = await request(app, "GET", "/api/settings/ai/health", { headers: { authorization: "Bearer test-token" } });
+  assert.equal(response.json().status, "offline");
+  assert.equal(JSON.stringify(response.json()).includes(apiKey), false);
+});
+
+test("ai health says unknown, not live, for a provider it cannot probe", async () => {
+  const { app } = setup({ kvSeed: { "ai-config": { provider: "anthropic", apiKey: "k", model: "m" } } });
+  const response = await request(app, "GET", "/api/settings/ai/health", { headers: { authorization: "Bearer test-token" } });
+  assert.equal(response.json().status, "unknown");
+  assert.equal(response.json().detail, "not-probeable");
+});

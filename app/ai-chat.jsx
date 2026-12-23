@@ -141,6 +141,30 @@ function SetupCard({ onOpenSettings }) {
 }
 
 // ── Main chat component ───────────────────────────────────────────────────────
+// Cuatro estados, cada uno con su color y su palabra. "unknown" existe porque
+// hay proveedores que no se pueden sondear sin gastar tokens: antes que mentir
+// diciendo "Live", dice que no lo sabe.
+const HEALTH_TONE = {
+  live: "var(--ok)",
+  offline: "var(--err)",
+  checking: "var(--muted-fg)",
+  unknown: "var(--muted-fg)",
+};
+
+function HealthBadge({ health }) {
+  const state = health || "checking";
+  const tone = HEALTH_TONE[state] || HEALTH_TONE.unknown;
+  const label = window.I18N.t("ui.assistant.health." + state);
+  return (
+    <span role="status" aria-live="polite" title={label} style={{
+      fontSize: 9, padding: "1px 5px", borderRadius: 10,
+      background: `color-mix(in srgb, ${tone} 12%, white)`, color: tone,
+      border: `1px solid color-mix(in srgb, ${tone} 25%, var(--border))`,
+      fontWeight: 700, letterSpacing: 0.4, textTransform: "uppercase",
+    }}>{"\u25cf"} {label}</span>
+  );
+}
+
 function AIChat({ open, onClose, isMobile, onOpenSettings }) {
   window.I18N.useLocale();
   const [messages, setMessages]   = useState(() => loadChatHistory());
@@ -166,6 +190,23 @@ function AIChat({ open, onClose, isMobile, onOpenSettings }) {
   }, [open]);
 
   const keyOk = ai ? ai.configured : null;
+  // El badge decía "Live" con solo haber un proveedor guardado, así que seguía
+  // verde con el proveedor apagado. Ahora refleja si contesta de verdad.
+  // `checking` mientras se sondea, y el tráfico real del chat lo corrige: es la
+  // señal más veraz y no cuesta una petición extra. Una respuesta lenta no es
+  // estar caído —un modelo grande tarda en cargar—, así que solo un fallo de
+  // conexión lo pone en "offline".
+  const [health, setHealth] = useState(null);
+  useEffect(() => {
+    if (!open || !keyOk) return;
+    let alive = true;
+    setHealth("checking");
+    window.HQ_API.request("/api/settings/ai/health")
+      .then(r => { if (alive) setHealth(r.status === "live" ? "live" : r.status === "offline" ? "offline" : "unknown"); })
+      .catch(() => { if (alive) setHealth("unknown"); });
+    return () => { alive = false; };
+  }, [open, keyOk]);
+
   const providerModels = ai?.models || [];
   const effectiveModel = model || ai?.model || "";
 
@@ -260,7 +301,13 @@ function AIChat({ open, onClose, isMobile, onOpenSettings }) {
       if (assembled.trim()) setMessages(m => [...m, { role: "assistant", content: assembled }]);
       setStreamText("");
       if (proposal) setToolProposal(proposal);
+      // Una respuesta completa prueba que el proveedor contesta mejor que
+      // cualquier sonda, y sale gratis.
+      setHealth("live");
     } catch (e) {
+      // Pararlo a mano no es estar caído, y una respuesta lenta tampoco: solo
+      // un fallo de red o un error del servidor bajan el badge.
+      if (e?.name !== "AbortError") setHealth("offline");
       setMessages(m => [...m, { role: "assistant", content: `⚠️ ${e.message || e}` }]);
       setStreamText("");
     } finally {
@@ -348,7 +395,7 @@ function AIChat({ open, onClose, isMobile, onOpenSettings }) {
           color: "white", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 13,
         }}>✦</div>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 13.5, fontWeight: 600, display: "flex", alignItems: "center", gap: 6 }}>{window.I18N.t("ui.assistant.title", "Assistant")} {keyOk && <span style={{ fontSize: 9, padding: "1px 5px", borderRadius: 10, background: "color-mix(in srgb,var(--ok) 12%,white)", color: "var(--ok)", border: "1px solid color-mix(in srgb,var(--ok) 25%,var(--border))", fontWeight: 700, letterSpacing: 0.4, textTransform: "uppercase" }}>● Live</span>}
+          <div style={{ fontSize: 13.5, fontWeight: 600, display: "flex", alignItems: "center", gap: 6 }}>{window.I18N.t("ui.assistant.title", "Assistant")} {keyOk && <HealthBadge health={health} />}
           </div>
           {ai?.label && <div style={{ fontSize: 10.5, color: "var(--muted-fg)" }}>{ai.label}</div>}
         </div>
