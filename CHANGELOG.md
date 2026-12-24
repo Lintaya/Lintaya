@@ -9,6 +9,16 @@ Semantic Versioning, beginning with prereleases before the first stable release.
 
 ### Added
 
+- Assignments: in **Agents → Assignments** you write a piece of work and any
+  agent connected over MCP can take it, report progress, ask you something and
+  hand in the result. Sending one needs the approval password, agents cannot
+  create or answer them, and you can pause, cancel or put one back in the list.
+  Restart Lintaya and your agents after updating to get the three new tools.
+- A terminal in **Agents → Terminal**, to run codex or another agent by hand on
+  the computer Lintaya runs on. It is off by default: start the server with
+  `LINTAYA_LOCAL_TERMINAL=1`. Opening it needs the approval password, it only
+  opens from that same computer, and it does not receive Lintaya's secrets.
+  After updating, run `npm ci --ignore-scripts` in `server/`.
 - A demo of Lintaya that runs entirely in the browser, with made-up data and a
   simulated agent. `node scripts/build-demo.mjs` builds it into `dist-demo/`,
   and `node scripts/serve-demo.mjs` shows it on your computer. It has no

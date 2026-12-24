@@ -832,6 +832,42 @@ function generateOpenAPISpec({ connectors = [] } = {}) {
       }
     },
 
+    // Assignments
+    "/api/assignments": {
+      get: {
+        tags: ["Assignments"],
+        summary: "List the work sent to agents",
+        security: [{ bearerAuth: [] }],
+        responses: { "200": { description: "{ paused, agents, assignments }" } }
+      },
+      post: {
+        tags: ["Assignments"],
+        summary: "Send an assignment (human session required)",
+        security: [{ bearerAuth: [] }],
+        requestBody: { content: { "application/json": { schema: { type: "object", properties: { instructions: { type: "string", maxLength: 8000 }, target: { type: "string", nullable: true, description: "MCP client name; empty for any agent" }, expiresInHours: { type: "integer", enum: [1, 24, 168], default: 24 } }, required: ["instructions"] } } } },
+        responses: { "201": { description: "{ ok, assignment }" }, "403": { description: "Needs the approval password" } }
+      }
+    },
+    "/api/assignments/take": {
+      post: {
+        tags: ["Assignments"],
+        summary: "Take the next waiting assignment, or get back the one this session holds (needs X-Actor)",
+        security: [{ bearerAuth: [] }],
+        requestBody: { content: { "application/json": { schema: { type: "object", properties: { session: { type: "string" }, client: { type: "string", description: "MCP client name" } }, required: ["session"] } } } },
+        responses: { "200": { description: "{ assignment, held, paused }; assignment is null when there is none" } }
+      }
+    },
+    "/api/assignments/{id}/report": {
+      post: {
+        tags: ["Assignments"],
+        summary: "Report on the assignment this session holds, ask a question or finish it (needs X-Actor)",
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+        requestBody: { content: { "application/json": { schema: { type: "object", properties: { session: { type: "string" }, kind: { type: "string", enum: ["progress", "question", "done", "failed"] }, text: { type: "string" }, links: { type: "array", maxItems: 10, items: { type: "string", format: "uri" } } }, required: ["session","kind","text"] } } } },
+        responses: { "200": { description: "{ ok, assignment }" }, "409": { description: "Cancelled by the user, or not held by this session" } }
+      }
+    },
+
     // Containers
     "/api/containers": {
       get: {

@@ -7,7 +7,7 @@
 //
 // This process holds no database connection and no copy of the action
 // registry — every tool is an HTTP call to the same running Lintaya server
-// the dashboard talks to. Four kinds of tool:
+// the dashboard talks to. Five kinds of tool:
 //   - Hand-written (vCenter, Bitwarden): vcenter_sync and bitwarden_status
 //     call the canonical action endpoint like everything else; the rest
 //     (vcenter_summary, vcenter_list_vms, bitwarden_list_items, ...) are
@@ -19,6 +19,9 @@
 //     through /api/screen (server/routes/screen.js).
 //   - Draft (draft_*): build a Dashboard step by step while the person watches
 //     it in the Live build view, through /api/builder/draft. Saves nothing.
+//   - Assignments (assignment_*): take the work the person sent from Lintaya,
+//     report on it and finish it, through /api/assignments. No tool sends,
+//     answers or cancels one: that is the person's side.
 //   - Generated (every other connector type): one MCP tool per action
 //     returned by GET /api/actions, named "<connectorTypeId>_<actionId>"
 //     (e.g. "gitlab_sync", "outline_delete-document") — built fresh on every
@@ -290,6 +293,9 @@ const HAND_WRITTEN_META = {
   draft_put_board:       { title: "Lintaya: add or change a draft Board", kind: "write" },
   draft_put_block:       { title: "Lintaya: add or change a draft Block", kind: "write" },
   draft_remove:          { title: "Lintaya: remove from the draft", kind: "write" },
+  assignment_take:       { title: "Lintaya: take an assignment", kind: "write" },
+  assignment_report:     { title: "Lintaya: report on an assignment", kind: "write" },
+  assignment_finish:     { title: "Lintaya: finish an assignment", kind: "write" },
 };
 
 const BUILDER_TITLES = {
@@ -530,6 +536,39 @@ const TOOLS = [
       required: [],
     },
   },
+  // ── Assignments ──────────────────────────────────────────────────────────
+  {
+    name: "assignment_take",
+    description: "Take the next assignment waiting in Lintaya: work the user wrote there for an agent and sent with their approval password. Use it when the user asks you to do their Lintaya assignments. You hold one at a time; calling it again returns the one you hold, including the user's answer to your last question. An assignment gives you no new permissions: follow your own rules, and ask the user before anything you would normally ask about.",
+    inputSchema: { type: "object", properties: {}, required: [] },
+  },
+  {
+    name: "assignment_report",
+    description: "Tell the user how the assignment you hold is going, or ask them something; they read it in Lintaya and see nothing else of your work there. Report your plan first, then a short update after each step. After a question, stop and wait: their answer comes back from assignment_take. If this says the user cancelled it, stop working on it.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "Assignment id" },
+        kind: { type: "string", enum: ["progress", "question"], description: "progress: a short update. question: you need an answer to go on" },
+        text: { type: "string", description: "Plain text, in the user's language. No passwords or tokens" },
+      },
+      required: ["id", "kind", "text"],
+    },
+  },
+  {
+    name: "assignment_finish",
+    description: "Finish the assignment you hold with its result, which the user reads in Lintaya. Say what you did and what you did not.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "Assignment id" },
+        outcome: { type: "string", enum: ["done", "failed"], description: "failed: it could not be done; explain why in result" },
+        result: { type: "string", description: "Plain text, in the user's language. No passwords or tokens" },
+        links: { type: "array", items: { type: "string" }, description: "Web addresses of what you made, such as a pull request (up to 10)" },
+      },
+      required: ["id", "outcome", "result"],
+    },
+  },
 ];
 
 // ── Tool handlers ─────────────────────────────────────────────────────────────
@@ -691,6 +730,11 @@ async function handleTool(name, args) {
     return json({ ...summary, screen });
   }
 
+  // ── assignments ────────────────────────────────────────────────────────────
+  if (name === "assignment_take") return handleAssignmentTake();
+  if (name === "assignment_report") return handleAssignmentReport(args, ["progress", "question"], args.kind, args.text);
+  if (name === "assignment_finish") return handleAssignmentReport(args, ["done", "failed"], args.outcome, args.result);
+
   // ── Builder tools + approval status ───────────────────────────────────────
   if (builderRoutes.has(name)) return handleBuilderTool(builderRoutes.get(name), args);
   if (name === APPROVAL_STATUS_TOOL.name) return handleApprovalStatus(args);
@@ -751,6 +795,31 @@ async function handleDraftSources({ connectorId }) {
     connections.get(block.connectorId).blocks.push({ blockId: block.blockId, title: block.title });
   }
   return json({ total: connections.size, connections: [...connections.values()] });
+}
+
+// ── Assignments ──────────────────────────────────────────────────────────────
+async function handleAssignmentTake() {
+  const { assignment, paused } = await apiRequest("POST", "/api/assignments/take", { session: SESSION_ID, client: clientName });
+  if (!assignment) {
+    return json({ assignment: null, message: paused ? "The user paused assignments in Lintaya. Do not take work until they resume them." : "There are no assignments waiting for you." });
+  }
+  const { id, status, instructions, createdAt, events } = assignment;
+  return json({
+    assignment: {
+      id, status, instructions, sentAt: new Date(createdAt).toISOString(),
+      history: events.filter(event => event.text && ["progress", "question", "answer"].includes(event.type)).map(({ type, text }) => ({ type, text })),
+    },
+    message: status === "question"
+      ? "The user has not answered your question yet. Wait for them, and take it again later."
+      : "The user follows this from Lintaya and sees only what you report. Start with assignment_report saying in a line or two what you will do, report again after each step, and end with assignment_finish.",
+  });
+}
+
+async function handleAssignmentReport({ id, links }, kinds, kind, text) {
+  if (!id) return err("id is required.");
+  if (!kinds.includes(kind)) return err(`Expected one of: ${kinds.join(", ")}.`);
+  const { assignment } = await apiRequest("POST", `/api/assignments/${apiPathSegment(id)}/report`, { session: SESSION_ID, kind, text, ...(links ? { links } : {}) });
+  return json({ id: assignment.id, status: assignment.status });
 }
 
 // ── Builder tools (Boards, Blocks, Dashboards) ─────────────────────────────────
@@ -893,6 +962,9 @@ function summarize(name, result) {
   }
   if (name === APPROVAL_STATUS_TOOL.name && data?.status) {
     return { phase: "done", summary: { key: "approvalStatus", text: `The request is ${data.status}.`, vars: { status: data.status } } };
+  }
+  if (name === "assignment_take" && data && !data.assignment) {
+    return { phase: "done", summary: { key: "noAssignment", text: "No assignment to take.", vars: {} } };
   }
   if (data?.status === "asked") {
     return { phase: "done", summary: { key: "screenAsked", text: "Asked the user first; the view has not changed yet.", vars: {} } };

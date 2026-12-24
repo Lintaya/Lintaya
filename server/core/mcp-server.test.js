@@ -253,3 +253,67 @@ test("MCP serves the 2026-07-28 protocol and still names the agent in the activi
     await close(fakeServer);
   }
 });
+
+test("MCP assignment tools carry the agent's session and never offer the person's side", async () => {
+  const requests = [];
+  let taken = { assignment: null, held: false, paused: true };
+  const events = [{ type: "created", text: null }, { type: "question", text: "Which branch?" }, { type: "answer", text: "main" }];
+  const fakeServer = http.createServer((req, res) => {
+    const chunks = [];
+    req.on("data", (chunk) => chunks.push(chunk));
+    req.on("end", () => {
+      const body = Buffer.concat(chunks).toString("utf8");
+      res.setHeader("Content-Type", "application/json");
+      if (!req.url.startsWith("/api/assignments")) return res.end("[]");
+      requests.push({ method: req.method, url: req.url, actor: req.headers["x-actor"], body: JSON.parse(body) });
+      if (req.url === "/api/assignments/take") return res.end(JSON.stringify(taken));
+      if (requests.at(-1).body.text === "late") {
+        res.statusCode = 409;
+        return res.end(JSON.stringify({ title: "Conflict", detail: "The user cancelled this assignment. Stop working on it.", code: "ASSIGNMENT_CANCELLED" }));
+      }
+      return res.end(JSON.stringify({ ok: true, assignment: { id: "a-1", status: "done" } }));
+    });
+  });
+  const port = await listen(fakeServer);
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [path.join(__dirname, "..", "mcp-server.js")],
+    cwd: path.join(__dirname, ".."),
+    env: { LINTAYA_API_URL: `http://127.0.0.1:${port}`, LINTAYA_TOKEN: "dummy-token" },
+    stderr: "pipe",
+  });
+  const client = new Client({ name: "qoder", version: "1.0.0" });
+  const call = (name, args = {}) => client.callTool({ name, arguments: args });
+  const text = (result) => result.content.map((part) => part.text).join("\n");
+  try {
+    await client.connect(transport);
+    const names = (await client.listTools()).tools.map((tool) => tool.name).filter((name) => name.startsWith("assignment"));
+    assert.deepEqual(names, ["assignment_take", "assignment_report", "assignment_finish"]);
+
+    assert.match(text(await call("assignment_take")), /paused/);
+    taken = { assignment: { id: "a-1", status: "running", instructions: "Review issue 131", createdAt: 1000, events }, held: true, paused: false };
+    const work = text(await call("assignment_take"));
+    assert.match(work, /Review issue 131/);
+    assert.match(work, /"text": "main"/);
+    assert.match(work, /report again after each step/);
+
+    await call("assignment_finish", { id: "a-1", outcome: "done", result: "Fixed", links: ["https://example.com"] });
+    const sent = requests.at(-1);
+    assert.deepEqual([sent.url, sent.actor, sent.body.kind, sent.body.text, sent.body.links], ["/api/assignments/a-1/report", "mcp", "done", "Fixed", ["https://example.com"]]);
+    assert.equal(sent.body.session, requests[0].body.session, "one process, one session");
+    assert.equal(requests[0].body.client, "qoder");
+
+    const count = requests.length;
+    assert.equal((await call("assignment_report", { id: "a-1", kind: "done", text: "x" })).isError, true, "a report cannot end the work");
+    assert.equal((await call("assignment_report", { id: "../screen/commands", kind: "progress", text: "x" })).isError, undefined);
+    assert.equal(requests.length, count + 1);
+    assert.equal(requests.at(-1).url, "/api/assignments/..%2Fscreen%2Fcommands/report");
+
+    const late = await call("assignment_report", { id: "a-1", kind: "progress", text: "late" });
+    assert.equal(late.isError, true);
+    assert.match(text(late), /cancelled this assignment/);
+  } finally {
+    await client.close().catch(() => {});
+    await close(fakeServer);
+  }
+});

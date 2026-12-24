@@ -109,6 +109,43 @@ const MAIN_MIGRATIONS = [
       `);
     },
   },
+  {
+    // Work a person sends to an external agent (assignment-store.js).
+    version: 5,
+    apply(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS assignments (
+          id            TEXT PRIMARY KEY,
+          instructions  TEXT NOT NULL,
+          target        TEXT,
+          status        TEXT NOT NULL,
+          created_at    INTEGER NOT NULL,
+          updated_at    INTEGER NOT NULL,
+          expires_at    INTEGER NOT NULL,
+          expiry_hours  INTEGER NOT NULL,
+          taken_session TEXT,
+          taken_by      TEXT,
+          taken_at      INTEGER,
+          finished_at   INTEGER,
+          result        TEXT,
+          links_json    TEXT NOT NULL DEFAULT '[]'
+        );
+        CREATE INDEX IF NOT EXISTS assignments_status_created_at
+          ON assignments(status, created_at ASC);
+        CREATE TABLE IF NOT EXISTS assignment_events (
+          seq           INTEGER PRIMARY KEY AUTOINCREMENT,
+          assignment_id TEXT NOT NULL,
+          type          TEXT NOT NULL,
+          actor         TEXT,
+          text          TEXT,
+          created_at    INTEGER NOT NULL,
+          FOREIGN KEY (assignment_id) REFERENCES assignments(id)
+        );
+        CREATE INDEX IF NOT EXISTS assignment_events_assignment
+          ON assignment_events(assignment_id, seq ASC);
+      `);
+    },
+  },
 ];
 
 const REPOSITORY_MIGRATIONS = [

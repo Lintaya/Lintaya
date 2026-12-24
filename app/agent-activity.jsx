@@ -29,6 +29,7 @@
     const s = step.summary || {};
     if (s.key === "count") return s.vars?.count === 1 ? at("agent.summary.countOne", "1 result") : at("agent.summary.count", s.text, { count: s.vars?.count });
     if (s.key === "error") return at("agent.summary.error", s.text, { message: s.vars?.message || s.text });
+    if (s.key === "noAssignment") return at("agent.summary.noAssignment", s.text);
     if (s.key === "screenAsked") return at("agent.summary.screenAsked", s.text);
     if (s.key === "approvalStatus") return at("agent.summary.approvalStatus", s.text, { status: at(`agent.approval.${s.vars?.status}`, s.vars?.status) });
     return s.text && s.key !== "done" ? s.text : at("agent.summary.done", "Done");

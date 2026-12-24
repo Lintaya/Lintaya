@@ -56,7 +56,42 @@
     return [...sessions.values()].sort((a, b) => b.updatedAt - a.updatedAt);
   }
 
+  // Tres cosas bajo el mismo techo: lo que los agentes han hecho, lo que tú les
+  // pides (app/assignments.jsx) y una terminal para usarlos a mano
+  // (app/terminal.jsx). La demo solo tiene la primera.
   function AgentsView() {
+    window.I18N?.useLocale?.();
+    const [tab, setTab] = useState("activity");
+    const tabs = [["activity", at("agents.tab.activity", "Activity"), ActivityView], ["assignments", at("agents.tab.assignments", "Assignments"), window.AssignmentsPanel],
+      ["terminal", at("agents.tab.terminal", "Terminal"), window.AgentTerminalPanel]].filter(([id, , View]) => View && !window.LINTAYA_DEMO?.hidden.includes(id));
+    if (tabs.length === 1) return <ActivityView />;
+    const Current = tabs.find(([id]) => id === tab)[2];
+    const onKey = event => {
+      if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+      event.preventDefault();
+      const step = event.key === "ArrowRight" ? 1 : -1;
+      const next = tabs[(tabs.findIndex(([id]) => id === tab) + step + tabs.length) % tabs.length][0];
+      setTab(next);
+      document.getElementById(`agents-tab-${next}`)?.focus();
+    };
+    return (
+      <div>
+        <div style={{ padding: "14px 20px 0", maxWidth: 1480, margin: "0 auto", boxSizing: "border-box" }}>
+          <div role="tablist" aria-label={at("agents.title", "Agents")} onKeyDown={onKey} style={{ display: "flex", gap: 4, borderBottom: "1px solid var(--border)" }}>
+            {tabs.map(([id, label]) => (
+              <button key={id} id={`agents-tab-${id}`} type="button" role="tab" aria-selected={tab === id} aria-controls="agents-tabpanel" tabIndex={tab === id ? 0 : -1} onClick={() => setTab(id)}
+                style={{ padding: "8px 12px", marginBottom: -1, border: 0, borderBottom: `2px solid ${tab === id ? "var(--accent)" : "transparent"}`, background: "transparent", color: tab === id ? "var(--fg)" : "var(--muted-fg)", font: "inherit", fontSize: 13, fontWeight: tab === id ? 600 : 500, cursor: "pointer" }}>{label}</button>
+            ))}
+          </div>
+        </div>
+        <div id="agents-tabpanel" role="tabpanel" aria-labelledby={`agents-tab-${tab}`}>
+          <Current />
+        </div>
+      </div>
+    );
+  }
+
+  function ActivityView() {
     window.I18N?.useLocale?.();
     const [feed, setFeed] = useState({ seq: 0, steps: [] });
     const [error, setError] = useState(null);

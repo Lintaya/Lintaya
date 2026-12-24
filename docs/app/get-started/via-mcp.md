@@ -154,6 +154,46 @@ redirect to another host. It does not approve or create the Dashboard. Video and
 
 The tools call `GET /api/builder/draft` and `POST /api/builder/draft/ops`.
 
+## Sending work to an agent
+
+In **Agents → Assignments** you write a piece of work and any agent connected
+over MCP can take it. Then tell your agent: "Do the next Lintaya assignment".
+
+| Tool | What it does |
+| --- | --- |
+| `assignment_take` | takes the next waiting assignment, or returns the one it already holds with your answer |
+| `assignment_report` | reports progress, or asks you something |
+| `assignment_finish` | ends it as done or failed, with a result and links |
+
+You see each step in the same place. A question also shows a number next to
+**Agents** in the sidebar until you answer it there. After you answer, tell the
+agent to go on: Lintaya cannot wake an agent up, so the agent has to be open and
+you have to ask it.
+
+Only you send work. Sending, answering, resuming and putting an assignment back
+in the list need the approval password, and agents have no tool for any of
+them. An assignment gives an agent no new permissions: it keeps its own, and
+destructive actions in Lintaya still wait in the **Approval Center**. The agent
+reads your text as it is, so leave passwords and tokens out of it.
+
+- An agent session holds one assignment at a time, and two agents never hold the
+  same one.
+- You can address it to one agent, chosen from those Lintaya has seen. The name
+  is what each agent says about itself: it decides who is offered the work, but
+  does not prove who the agent is.
+- An assignment nobody takes expires after 1 hour, 24 hours or 7 days, as you
+  chose. One already in progress does not expire.
+- **Pause** stops new assignments from being handed out; those in progress go on.
+- If you cancel one in progress, the agent is told to stop the next time it
+  reports. What it already did is not undone.
+- If an agent was closed halfway, use **Put back in the list**.
+
+Assignments are stored in Lintaya's database, but not in its backups: restoring
+an old backup must not bring back old work for an agent to do.
+
+The tools call `POST /api/assignments/take` and
+`POST /api/assignments/:id/report`.
+
 ## Following the agent from Lintaya
 
 Every tool has a readable `title` (such as "Lintaya: Propose a Board") and
@@ -163,7 +203,7 @@ a one-line summary, such as `3 results.`, before its JSON.
 The same steps show up in Lintaya while the agent works. The MCP server reports
 each call to `POST /api/agent-activity` (running, then done, failed or waiting
 for approval), and the **Agent at work** panel, in the bottom right corner of
-every screen, lists them live. A step that filed a proposal shows the
+every screen except **Agents**, lists them live. A step that filed a proposal shows the
 approval's state and a **Review** button, so you can keep the agent's
 transcript on one side and approve from Lintaya on the other. The panel hides
 itself ten minutes after the agent's last step.

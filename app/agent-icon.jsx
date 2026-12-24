@@ -35,6 +35,7 @@
     { match: /claude/, name: "Claude", icon: "crab", color: "#d97757", image: BOAT },
     { match: /codex|openai|chatgpt/, name: "Codex", icon: "prompt", color: "#10a37f" },
     { match: /cursor/, name: "Cursor", icon: "pointer", color: "#7c6cf2" },
+    { match: /qoder/, name: "Qoder", icon: "robot", color: "#2ba471" },
     { match: /gemini/, name: "Gemini", icon: "spark", color: "#4285f4" },
     { match: /visual studio code|vscode|copilot/, name: "VS Code", icon: "brackets", color: "#0078d4" },
   ];

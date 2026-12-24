@@ -77,6 +77,10 @@ const assistantTools = require("./core/assistant-tools");
 const { runWriteTool } = assistantTools;
 const { registerAssistantToolRoutes } = require("./routes/assistant-tools");
 const { registerAgentActivityRoutes } = require("./routes/agent-activity");
+const { registerAssignmentRoutes } = require("./routes/assignments");
+const { registerLocalTerminalRoutes } = require("./routes/local-terminal");
+const { createLocalTerminal } = require("./core/services/local-terminal");
+const { createAssignmentStore } = require("./core/services/assignment-store");
 const { registerScreenRoutes } = require("./routes/screen");
 const { createBuilderDraft } = require("./core/builder-draft");
 const { registerBuilderDraftRoutes } = require("./routes/builder-draft");
@@ -479,6 +483,8 @@ const ACTIVITY_DOMAIN_LABELS = {
   containers: "Contenedores",
   fabric: "Fabric",
   backups: "Respaldos",
+  assignments: "Encargos",
+  terminal: "Terminal",
 };
 const activityLog = (domain, level, msg, meta) => {
   const key = `activity-log-${domain}`;
@@ -1362,7 +1368,16 @@ registerApprovalRoutes({ app, requireAuth, approvalStore, executeAction, runWrit
 // Builder tools for external agents (MCP, CLI): reads run, writes wait in the Approval Center.
 registerAssistantToolRoutes({ app, requireAuth, approvalStore, assistantTools, kvGet, kvGetByPrefix, sendAppError });
 // Live feed of what an external agent is doing, shown beside its transcript.
-registerAgentActivityRoutes({ app, requireAuth, approvalStore, sendAppError });
+const agentFeed = registerAgentActivityRoutes({ app, requireAuth, approvalStore, sendAppError });
+// Work the person sends from Lintaya for an agent to take over MCP.
+registerAssignmentRoutes({
+  app, requireAuth, humanApproval, auditActivity, sendAppError,
+  assignmentStore: createAssignmentStore({ db, kvGet, kvSet }),
+  activeClients: () => agentFeed.list().map(step => step.client),
+});
+// A shell on this computer, where the person can run an agent by hand.
+const localTerminal = createLocalTerminal({ enabled: config.localTerminal.enabled, log });
+registerLocalTerminalRoutes({ app, httpServer, requireAuth, localTerminal, humanApproval, auditActivity, sendAppError, suggestions: [ROOT] });
 // Lets an external agent open a view or reload lists in the tab the person is looking at.
 registerScreenRoutes({ app, requireAuth, sendAppError });
 // A Dashboard an agent builds while the person watches; saved only once approved.
@@ -1501,6 +1516,7 @@ function startServer() {
 
 function closeResources() {
   doctor.stop();
+  localTerminal.shutdown();
   clearInterval(autoSyncTimer);
   clearInterval(containerCollectionTimer);
   vault.clearVaultTimer();

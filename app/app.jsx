@@ -1103,6 +1103,10 @@ function App() {
   // the user is working elsewhere. Keep their count at the shell level so the
   // navigation indicator is never tied to the Approval Center route itself.
   const [pendingApprovalCount, setPendingApprovalCount] = useState(0);
+  const [assignmentQuestionCount, setAssignmentQuestionCount] = useState(0);
+  const knownAssignmentsRef = useRef(null);
+  const routeRef = useRef(route);
+  routeRef.current = route;
   const [pendingApprovalIds, setPendingApprovalIds] = useState([]);
   const [dismissedApprovalIds, setDismissedApprovalIds] = useState([]);
   const knownApprovalIdsRef = useRef(null);
@@ -1250,6 +1254,38 @@ function App() {
     };
   }, [route]);
 
+  // Assignments that need the person: a question from the agent stays in the
+  // badge until it is answered; a question or an ending is also announced once.
+  useEffect(() => {
+    if (demoHides("assignments")) return undefined;
+    let cancelled = false;
+    const refresh = async () => {
+      if (document.hidden && knownAssignmentsRef.current) return;
+      try {
+        const summary = await window.HQ_API.request("/api/assignments/summary");
+        if (cancelled || !Array.isArray(summary?.recent)) return;
+        setAssignmentQuestionCount(summary.questions);
+        const known = knownAssignmentsRef.current;
+        const fresh = summary.recent.filter(entry => !known?.has(`${entry.id}:${entry.status}:${entry.updatedAt}`));
+        if (known && fresh.length && routeRef.current !== "agents") {
+          const [entry] = fresh;
+          const detail = { msg: t(`assignments.toast.${entry.status}`, "", { title: entry.title }), kind: entry.status === "done" ? "ok" : "warn", duration: 7000 };
+          if (typeof window.HQ_NOTIFY === "function") window.HQ_NOTIFY(detail);
+          else window.dispatchEvent(new CustomEvent("toast", { detail }));
+        }
+        knownAssignmentsRef.current = new Set(summary.recent.map(entry => `${entry.id}:${entry.status}:${entry.updatedAt}`));
+      } catch { /* signed out: the views handle their own reconnect state */ }
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 10000);
+    window.addEventListener("hq:assignments-changed", refresh);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      window.removeEventListener("hq:assignments-changed", refresh);
+    };
+  }, []);
+
   const hasUndismissedPendingApprovals = pendingApprovalIds.some(
     id => !dismissedApprovalIds.includes(id),
   );
@@ -1337,6 +1373,7 @@ function App() {
             containers: containersCount > 0      ? String(containersCount)       : "",
             blockCatalog: blockCatalogCount > 0  ? String(blockCatalogCount)     : "",
             approvals:  pendingApprovalCount > 0 ? String(pendingApprovalCount)  : "",
+            agents:     assignmentQuestionCount > 0 ? String(assignmentQuestionCount) : "",
             tags:       tagCount > 0             ? String(tagCount)              : "",
           }}
         />
@@ -1346,7 +1383,7 @@ function App() {
       {isMobile && mobileNavOpen && (
         <div className="mobile-drawer-backdrop" onClick={() => setMobileNavOpen(false)} style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,.48)", zIndex: 80 }}>
           <div className="mobile-drawer" role="dialog" aria-modal="true" aria-label={t("shell.primaryNav")} onClick={e => e.stopPropagation()} style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 288, maxWidth: "86vw", background: "var(--surface)", boxShadow: "8px 0 28px -12px rgba(0,0,0,.4)", overflow: "hidden" }}>
-            <Sidebar profileName={tweaks.profileName || DEFAULT_PROFILE.name} profileRole={tweaks.profileRole || t("profile.defaultRole")} route={route} setRoute={setRoute} onClose={() => setMobileNavOpen(false)} onOpenCmd={() => { setMobileNavOpen(false); setCmdOpen(true); }} style="spacious" dark={!!tweaks.dark} hiddenRoutes={hiddenRoutes} navOrderIds={navOrderIds} onHideEntry={hideSidebarEntry} onMoveEntry={moveNavEntry} connectorModules={connectorModules} modulePages={modulePages} dashboards={dashboards} sshSessions={sshSessions} sshSessionStatuses={sshSessionStatuses} onFocusSession={handleFocusSSHSession} dynamicBadges={{ vms: liveVMs ? String(liveVMs.filter(v => v.monitoringEnabled !== false).length) : "", hosts: liveHosts ? String(liveHosts.length) : "", devices: deviceCount > 0 ? String(deviceCount) : "", connectors: connectorCount > 0 ? String(connectorCount) : "", calls: callsCount > 0 ? String(callsCount) : "", containers: containersCount > 0 ? String(containersCount) : "", blockCatalog: blockCatalogCount > 0 ? String(blockCatalogCount) : "", approvals: pendingApprovalCount > 0 ? String(pendingApprovalCount) : "", tags: tagCount > 0 ? String(tagCount) : "" }} />
+            <Sidebar profileName={tweaks.profileName || DEFAULT_PROFILE.name} profileRole={tweaks.profileRole || t("profile.defaultRole")} route={route} setRoute={setRoute} onClose={() => setMobileNavOpen(false)} onOpenCmd={() => { setMobileNavOpen(false); setCmdOpen(true); }} style="spacious" dark={!!tweaks.dark} hiddenRoutes={hiddenRoutes} navOrderIds={navOrderIds} onHideEntry={hideSidebarEntry} onMoveEntry={moveNavEntry} connectorModules={connectorModules} modulePages={modulePages} dashboards={dashboards} sshSessions={sshSessions} sshSessionStatuses={sshSessionStatuses} onFocusSession={handleFocusSSHSession} dynamicBadges={{ vms: liveVMs ? String(liveVMs.filter(v => v.monitoringEnabled !== false).length) : "", hosts: liveHosts ? String(liveHosts.length) : "", devices: deviceCount > 0 ? String(deviceCount) : "", connectors: connectorCount > 0 ? String(connectorCount) : "", calls: callsCount > 0 ? String(callsCount) : "", containers: containersCount > 0 ? String(containersCount) : "", blockCatalog: blockCatalogCount > 0 ? String(blockCatalogCount) : "", approvals: pendingApprovalCount > 0 ? String(pendingApprovalCount) : "", agents: assignmentQuestionCount > 0 ? String(assignmentQuestionCount) : "", tags: tagCount > 0 ? String(tagCount) : "" }} />
           </div>
         </div>
       )}
@@ -1466,7 +1503,7 @@ function App() {
 
       {/* Live steps of an external agent (MCP), beside its own transcript. Live build
           lists its own steps, and the panel would cover the preview. */}
-      {!chatOpen && route !== "live-build" && window.AgentActivityPanel && <window.AgentActivityPanel isMobile={isMobile} onOpenApprovals={() => setRoute("approvals")} />}
+      {!chatOpen && route !== "live-build" && route !== "agents" && window.AgentActivityPanel && <window.AgentActivityPanel isMobile={isMobile} onOpenApprovals={() => setRoute("approvals")} />}
 
       {/* Views an external agent (MCP) opens, with a way back */}
       {window.ScreenControl && <window.ScreenControl route={route} views={screenViews} onNavigate={setRoute} />}
@@ -1713,6 +1750,7 @@ function Sidebar({ route, setRoute, onOpenCmd, onClose, style, dark = false, hid
     tags: dynamicBadges.tags || "",
     calls: dynamicBadges.calls || "",
     approvals: dynamicBadges.approvals || "",
+    agents: dynamicBadges.agents || "",
   };
   // Una ruta marcada connectorOwned solo se muestra si algún módulo disponible
   // la publica. Cubre los dos casos con una sola regla: el conector está pero

@@ -354,6 +354,7 @@
     downloadBackup,
     importBackup,
     approve,
+    approvalRequest,
     unlockApproval,
     lockApproval,
     getApprovalStatus,

@@ -86,6 +86,27 @@ No le des esta contraseña a un agente. Protege frente a un agente que solo tien
 el token de API; uno que pueda escribir archivos o ejecutar comandos con tu
 usuario en el servidor podría reemplazar el archivo.
 
+### Terminal en este equipo (opcional)
+
+**Agentes → Terminal** abre una terminal dentro de Lintaya, en la carpeta que
+elijas, para usar tú mismo codex u otro agente. Viene apagada, porque quien la
+abra puede hacer en ese equipo todo lo que puede tu usuario. Para encenderla,
+arranca el servidor con LINTAYA_LOCAL_TERMINAL=1.
+
+- Abrirla pide la contraseña de aprobación. El token de API no basta, así que un
+  agente conectado por MCP no puede abrirla.
+- Solo se abre desde el equipo donde está Lintaya, en localhost. Si está en otro
+  servidor, usa un túnel SSH: `ssh -L 3000:127.0.0.1:3000 tu-usuario@servidor`.
+  Detrás de un proxy inverso sigue cerrada.
+- Usa PowerShell en Windows y tu propio shell en Linux y macOS. Los ajustes y
+  secretos de Lintaya quedan fuera de su entorno.
+- Hay una sola terminal a la vez. Sigue funcionando si cambias de pantalla, y se
+  cierra tras 4 horas sin nadie mirándola o cuando Lintaya se detiene.
+
+Necesita el paquete opcional node-pty, que `npm ci --ignore-scripts` instala ya
+compilado para Windows, macOS y Linux (glibc). Sin él, el resto de Lintaya
+funciona igual.
+
 ## Configurar secretos de conectores
 
 La configuración de conectores usa LINTAYA_SECRET_STORE. Conserva secretos fuera

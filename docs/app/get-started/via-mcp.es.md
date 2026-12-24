@@ -161,6 +161,49 @@ aceptado puede redirigir a otro host. Esto no aprueba ni crea el Dashboard. El v
 Las herramientas llaman a `GET /api/builder/draft` y
 `POST /api/builder/draft/ops`.
 
+## Mandarle trabajo a un agente
+
+En **Agentes → Encargos** escribes un trabajo y lo puede tomar cualquier agente
+conectado por MCP. Después dile a tu agente: "Haz el siguiente encargo de
+Lintaya".
+
+| Herramienta | Qué hace |
+| --- | --- |
+| `assignment_take` | toma el siguiente encargo pendiente, o devuelve el que ya tiene con tu respuesta |
+| `assignment_report` | informa del avance o te pregunta algo |
+| `assignment_finish` | lo termina como hecho o fallido, con un resultado y enlaces |
+
+Ves cada paso en el mismo sitio. Una pregunta muestra además un número junto a
+**Agentes** en la barra lateral hasta que la respondes ahí. Después de
+responder, dile al agente que continúe: Lintaya no puede despertar a un agente,
+así que tiene que estar abierto y tú se lo tienes que pedir.
+
+Solo tú mandas trabajo. Enviar, responder, reanudar y devolver un encargo a la
+lista piden la contraseña de aprobación, y los agentes no tienen ninguna
+herramienta para hacerlo. Un encargo no le da permisos nuevos al agente:
+conserva los suyos, y las acciones destructivas en Lintaya siguen esperando en
+el **Approval Center**. El agente lee tu texto tal cual, así que no pongas
+contraseñas ni tokens.
+
+- Una sesión de agente tiene un solo encargo a la vez, y dos agentes nunca
+  tienen el mismo.
+- Puedes dirigirlo a un agente, entre los que Lintaya ya ha visto. El nombre es
+  el que cada agente dice de sí mismo: decide a quién se le ofrece el trabajo,
+  pero no prueba quién es.
+- Un encargo que nadie toma vence en 1 hora, 24 horas o 7 días, según elijas.
+  Uno que ya está en curso no vence.
+- **Pausar** deja de entregar encargos nuevos; los que están en curso continúan.
+- Si cancelas uno en curso, el agente recibe el aviso de parar la próxima vez
+  que informe. Lo que ya hizo no se deshace.
+- Si un agente se cerró a medias, usa **Devolver a la lista**.
+
+Los encargos se guardan en la base de datos de Lintaya, pero no en sus copias de
+seguridad: restaurar una copia antigua no debe traer de vuelta trabajo viejo para
+que lo haga un agente.
+
+Las herramientas llaman a `POST /api/assignments/take` y
+`POST /api/assignments/:id/report`.
+
 ## Seguir al agente desde Lintaya
 
 Cada herramienta tiene un `title` legible (como "Lintaya: Propose a Board") y
@@ -170,7 +213,7 @@ un resumen de una línea, como `3 results.`, antes del JSON.
 Los mismos pasos aparecen en Lintaya mientras el agente trabaja. El servidor MCP
 reporta cada llamada a `POST /api/agent-activity` (en curso, y luego lista,
 fallida o esperando aprobación), y el panel **Agente trabajando**, abajo a la
-derecha en todas las pantallas, los muestra en vivo. Un paso que dejó una
+derecha en todas las pantallas menos **Agentes**, los muestra en vivo. Un paso que dejó una
 propuesta muestra el estado de la aprobación y un botón **Revisar**, así que
 puedes tener la conversación del agente de un lado y aprobar desde Lintaya del
 otro. El panel se oculta solo diez minutos después del último paso del agente.

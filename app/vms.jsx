@@ -62,6 +62,14 @@ function vmAction(vm, action) {
 
 // ── load xterm.js from local server (no CDN needed) ──────────────────────────
 let _xtermLoaded = false;
+// Shared with the terminal in app/terminal.jsx.
+const XTERM_OPTIONS = {
+  cursorBlink: true, scrollback: 2000,
+  fontFamily: "Menlo, Consolas, 'Courier New', monospace", fontSize: 13,
+  theme: { background:"#0f172a", foreground:"#e2e8f0", cursor:"#4ade80", selectionBackground:"rgba(74,222,128,.25)" },
+};
+window.XTERM_OPTIONS = XTERM_OPTIONS;
+window.loadXterm = loadXterm;
 function loadXterm() {
   if (_xtermLoaded) return Promise.resolve();
   return new Promise((resolve, reject) => {
@@ -263,11 +271,7 @@ function VMSSHTab({ session, active, wsRegistryRef, termRegistryRef, onStatusCha
     let resizeObs, cleanup = false;
     loadXterm().then(() => {
       if (cleanup || !containerRef.current) return;
-      const term = new window.Terminal({
-        cursorBlink: true, scrollback: 2000,
-        fontFamily: "Menlo, Consolas, 'Courier New', monospace", fontSize: 13,
-        theme: { background:"#0f172a", foreground:"#e2e8f0", cursor:"#4ade80", selectionBackground:"rgba(74,222,128,.25)" },
-      });
+      const term = new window.Terminal(XTERM_OPTIONS);
       const fitAddon = new window.FitAddon.FitAddon();
       fitAddonRef.current = fitAddon;
       term.loadAddon(fitAddon); term.open(containerRef.current); fitAddon.fit();

@@ -7,6 +7,7 @@ const { WebSocketServer } = require("ws");
 const { SSH_ALGORITHMS } = require("../core/services/ssh-exec");
 
 const { parseJump } = require("../core/ssh-jump");
+const { TERMINAL_SOCKET_PATH } = require("./local-terminal");
 
 const REPLAY_MAX = 64 * 1024;
 const SESSION_TTL = 10 * 60 * 1000;
@@ -278,6 +279,7 @@ function registerSshRoutes({
       socket.destroy();
       return;
     }
+    if (url.pathname === TERMINAL_SOCKET_PATH) return; // routes/local-terminal.js answers it
     if (url.pathname !== "/api/ssh/terminal") return socket.destroy();
     if (url.searchParams.get("token") !== token) return socket.destroy();
     wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws, req));

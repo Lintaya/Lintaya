@@ -9,7 +9,9 @@
 // siempre en silencio.
 const { useState: useConfirmState, useEffect: useConfirmEffect, useRef: useConfirmRef } = React;
 
-function ConfirmModal({ title, message, confirmLabel, secondaryLabel, onSecondary, onConfirm, onClose }) {
+// cancelLabel y busyLabel: para cuando lo que se confirma es cancelar algo, y
+// "Cancelar" junto a "Cancelar encargo" no diría cuál de los dos vuelve atrás.
+function ConfirmModal({ title, message, confirmLabel, cancelLabel, busyLabel, secondaryLabel, onSecondary, onConfirm, onClose }) {
   const [busy, setBusy] = useConfirmState(false);
   const cancelRef = useConfirmRef(null);
   // El foco arranca en Cancelar: es la acción segura, así que un Enter de más
@@ -49,13 +51,13 @@ function ConfirmModal({ title, message, confirmLabel, secondaryLabel, onSecondar
         <div style={{ padding: 16, fontSize: 12.5, color: "var(--fg)", lineHeight: 1.5 }}>{message}</div>
         <div style={{ padding: "10px 14px", borderTop: "1px solid var(--border)", display: "flex", justifyContent: "flex-end", gap: 8 }}>
           <button ref={cancelRef} onClick={close} disabled={busy} style={btn}>
-            {window.I18N.t("connectors.cancel", "Cancel")}
+            {cancelLabel || window.I18N.t("connectors.cancel", "Cancel")}
           </button>
           {secondaryLabel && <button onClick={onSecondary} disabled={busy} style={{ ...btn, color: "var(--err)", borderColor: "var(--err)" }}>{secondaryLabel}</button>}
           <button onClick={confirm} disabled={busy}
             style={{ ...btn, background: "var(--err)", color: "white", borderColor: "var(--err)", opacity: busy ? 0.6 : 1 }}>
             {busy
-              ? window.I18N.t("ui.confirm.deleting", "Deleting…")
+              ? (busyLabel || window.I18N.t("ui.confirm.deleting", "Deleting…"))
               : (confirmLabel || window.I18N.t("ui.confirm.delete", "Delete"))}
           </button>
         </div>

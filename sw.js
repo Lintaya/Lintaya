@@ -37,6 +37,8 @@ const STATIC_ASSETS = [
   "./app/ssh-logs.jsx",
   "./app/approvals.jsx",
   "./app/agent-activity.jsx",
+  "./app/assignments.jsx",
+  "./app/terminal.jsx",
   "./app/agents.jsx",
   "./app/screen-control.jsx",
   "./app/agent-icon.jsx",

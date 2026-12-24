@@ -20,6 +20,10 @@ process.env.PORT          = process.env.PORT          || "3000";
 // A missing directory is fine — most installs have no private connector.
 // process.env.LINTAYA_CONNECTORS_DIR = "D:/lintaya-connectors";
 
+// Turns on Agents → Terminal: a shell on this computer, opened with the
+// approval password and only from localhost. Off unless set to "1".
+// process.env.LINTAYA_LOCAL_TERMINAL = "1";
+
 // Only needed when VAULT_MODE=bitwarden:
 process.env.BW_CLIENTID     = process.env.BW_CLIENTID     || "user.xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx";
 process.env.BW_CLIENTSECRET = process.env.BW_CLIENTSECRET || "your-bw-client-secret-here";

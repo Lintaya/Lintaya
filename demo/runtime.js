@@ -23,7 +23,7 @@ const VISIT_MS = 12 * 3600 * 1000;
 // for credentials, and nobody should type a real one into a public page. The
 // floating alert would cover the first screen: the sample request is always there.
 window.LINTAYA_DEMO = {
-  hidden: ["connectors", "devices", "tags", "sshlogs", "ssh", "documentation", "assistant", "approval-alert",
+  hidden: ["connectors", "devices", "tags", "sshlogs", "ssh", "documentation", "assistant", "approval-alert", "assignments", "terminal",
     "settings:profile", "settings:ai", "settings:sync", "settings:backup", "settings:doctor"],
 };
 
