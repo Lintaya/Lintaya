@@ -56,6 +56,12 @@
     return [...sessions.values()].sort((a, b) => b.updatedAt - a.updatedAt);
   }
 
+  // También la usa el menú (app/app.jsx).
+  function BetaTag() {
+    return <span title={at("agents.betaHint", "Still being tested: it may change or fail.")} style={{ flexShrink: 0, fontSize: 10, fontWeight: 600, lineHeight: "16px", padding: "0 6px", borderRadius: 999, background: "color-mix(in srgb, var(--accent) 16%, var(--surface))", color: "var(--fg)" }}>{at("agents.beta", "Beta")}</span>;
+  }
+  window.BetaTag = BetaTag;
+
   // Tres cosas bajo el mismo techo: lo que los agentes han hecho, lo que tú les
   // pides (app/assignments.jsx) y una terminal para usarlos a mano
   // (app/terminal.jsx). La demo solo tiene la primera.
@@ -77,11 +83,12 @@
     return (
       <div>
         <div style={{ padding: "14px 20px 0", maxWidth: 1480, margin: "0 auto", boxSizing: "border-box" }}>
-          <div role="tablist" aria-label={at("agents.title", "Agents")} onKeyDown={onKey} style={{ display: "flex", gap: 4, borderBottom: "1px solid var(--border)" }}>
+          <div role="tablist" aria-label={at("agents.title", "Agents")} onKeyDown={onKey} style={{ display: "flex", alignItems: "center", gap: 4, borderBottom: "1px solid var(--border)" }}>
             {tabs.map(([id, label]) => (
               <button key={id} id={`agents-tab-${id}`} type="button" role="tab" aria-selected={tab === id} aria-controls="agents-tabpanel" tabIndex={tab === id ? 0 : -1} onClick={() => setTab(id)}
                 style={{ padding: "8px 12px", marginBottom: -1, border: 0, borderBottom: `2px solid ${tab === id ? "var(--accent)" : "transparent"}`, background: "transparent", color: tab === id ? "var(--fg)" : "var(--muted-fg)", font: "inherit", fontSize: 13, fontWeight: tab === id ? 600 : 500, cursor: "pointer" }}>{label}</button>
             ))}
+            <span role="presentation" style={{ marginLeft: "auto" }}><BetaTag /></span>
           </div>
         </div>
         <div id="agents-tabpanel" role="tabpanel" aria-labelledby={`agents-tab-${tab}`}>

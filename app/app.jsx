@@ -2066,7 +2066,7 @@ function Sidebar({ route, setRoute, onOpenCmd, onClose, style, dark = false, hid
                   event.preventDefault();
                   setNavMenu({ id: it.id, label: it.label, x: event.clientX, y: event.clientY });
                 }}
-                title={compact ? it.label : ""}
+                title={compact ? `${it.label}${it.id === "agents" ? ` · ${t("agents.beta", "Beta")}` : ""}` : ""}
                 style={{
                   display: "flex", alignItems: "center", gap: 10,
                   marginLeft: entry.nested ? 14 : 0,
@@ -2082,6 +2082,7 @@ function Sidebar({ route, setRoute, onOpenCmd, onClose, style, dark = false, hid
                 <span style={{ flexShrink: 0 }}>{it.icon}</span>
                 {!compact && <>
                   <span style={{ flex: 1 }}>{it.label}</span>
+                  {it.id === "agents" && window.BetaTag && <window.BetaTag />}
                   {it.badge && (() => {
                     const isApprovalPending = it.id === "approvals" && !active;
                     return (

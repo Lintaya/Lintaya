@@ -9,6 +9,7 @@ Semantic Versioning, beginning with prereleases before the first stable release.
 
 ### Added
 
+- **Agents** is marked as Beta in the menu while its new parts are being tested.
 - Assignments: in **Agents → Assignments** you write a piece of work and any
   agent connected over MCP can take it, report progress, ask you something and
   hand in the result. Sending one needs the approval password, agents cannot
