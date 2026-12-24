@@ -586,7 +586,7 @@ function TagsView({ tweaks }) {
 
       {/* New tag form */}
       {mode === "new" && (
-        <div style={{ marginBottom: 22, padding: 18, border: "1px solid var(--accent)", borderRadius: 10, background: "color-mix(in srgb, var(--accent) 4%, white)" }}>
+        <div style={{ marginBottom: 22, padding: 18, border: "1px solid var(--accent)", borderRadius: 10, background: "color-mix(in srgb, var(--accent) 4%, var(--surface))" }}>
           <div style={{ fontSize: 11, fontWeight: 700, color: "var(--accent)", marginBottom: 14, letterSpacing: 0.5, textTransform: "uppercase" }}>{tt("tags.newTitle", "New tag")}</div>
           <TagForm onSave={handleCreate} onCancel={() => setMode(null)} />
         </div>
@@ -699,7 +699,7 @@ function TagTable({ tags, mode, setMode, usageCounts, tagUses, onSave, onDelete 
             );
             if (mode?.del === tag.id) return (
               <tr key={tag.id} style={{ borderTop: "1px solid var(--border)" }}>
-                <td colSpan={6} style={{ padding: "10px 12px", background: "color-mix(in srgb, var(--err) 6%, white)" }}>
+                <td colSpan={6} style={{ padding: "10px 12px", background: "color-mix(in srgb, var(--err) 6%, var(--surface))" }}>
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
                     <span style={{ fontSize: 12, color: "var(--err)", fontWeight: 600 }}>
                       {uses > 0 ? `Used ${uses} time${uses !== 1 ? "s" : ""} — delete anyway?` : "Delete this tag?"}
@@ -851,7 +851,7 @@ function TagCard({ tag, uses, usageCounts, isDeleting, onEdit, onDelete, onDelet
 
       {/* Delete confirmation */}
       {isDeleting ? (
-        <div style={{ padding: "8px 10px", borderRadius: 6, background: "color-mix(in srgb, var(--err) 8%, white)", border: "1px solid color-mix(in srgb, var(--err) 25%, var(--border))" }}>
+        <div style={{ padding: "8px 10px", borderRadius: 6, background: "color-mix(in srgb, var(--err) 8%, var(--surface))", border: "1px solid color-mix(in srgb, var(--err) 25%, var(--border))" }}>
           <p style={{ margin: "0 0 8px", fontSize: 12, color: "var(--err)", fontWeight: 600 }}>
             {uses > 0 ? `Used ${uses} time${uses !== 1 ? "s" : ""} — delete anyway?` : "Delete this tag?"}
           </p>

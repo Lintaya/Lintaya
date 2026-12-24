@@ -120,7 +120,7 @@ function CallsView({ connectorId = "outlook", onNavigate }) {
       </div>
 
       {error && (
-        <div style={{ fontSize: 12.5, color: "var(--err)", background: "color-mix(in srgb,var(--err) 8%,white)", border: "1px solid color-mix(in srgb,var(--err) 22%,var(--border))", borderRadius: 6, padding: "8px 12px", marginBottom: 12 }}>
+        <div style={{ fontSize: 12.5, color: "var(--err)", background: "color-mix(in srgb,var(--err) 8%,var(--surface))", border: "1px solid color-mix(in srgb,var(--err) 22%,var(--border))", borderRadius: 6, padding: "8px 12px", marginBottom: 12 }}>
           {error}
         </div>
       )}
@@ -174,7 +174,7 @@ function CallCard({ ev }) {
   const mins = durationMin(ev.start, ev.end);
   return (
     <div style={{
-      background: now ? "color-mix(in srgb,var(--ok) 6%,white)" : "white",
+      background: now ? "color-mix(in srgb,var(--ok) 6%,var(--surface))" : "white",
       border: `1px solid ${now ? "color-mix(in srgb,var(--ok) 30%,var(--border))" : "var(--border)"}`,
       borderLeft: `3px solid ${now ? "var(--ok)" : "#0078d4"}`,
       borderRadius: 8, padding: "10px 14px", display: "flex", alignItems: "center", gap: 14,
@@ -194,7 +194,7 @@ function CallCard({ ev }) {
         </div>
       </div>
       {now && (
-        <span style={{ fontSize: 10, fontWeight: 700, padding: "3px 7px", borderRadius: 4, background: "color-mix(in srgb,var(--ok) 16%,white)", color: "var(--ok)", fontFamily: "var(--font-mono)", flexShrink: 0 }}>{window.I18N.t("ui.calls.now", "● NOW")}</span>
+        <span style={{ fontSize: 10, fontWeight: 700, padding: "3px 7px", borderRadius: 4, background: "color-mix(in srgb,var(--ok) 16%,var(--surface))", color: "var(--ok)", fontFamily: "var(--font-mono)", flexShrink: 0 }}>{window.I18N.t("ui.calls.now", "● NOW")}</span>
       )}
       {ev.isOnline && (
         <span style={{ fontSize: 10, fontWeight: 700, padding: "3px 7px", borderRadius: 4, background: "color-mix(in srgb,#0078d4 14%,white)", color: "#0078d4", fontFamily: "var(--font-mono)", flexShrink: 0 }}>{clt("calls.online", "ONLINE")}</span>

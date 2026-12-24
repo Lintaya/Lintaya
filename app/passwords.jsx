@@ -226,7 +226,7 @@ function PassCard({
 
           <span title={`Strength: ${item.strength}`} style={{
             fontSize: 10, fontWeight: 600, letterSpacing: 0.4, textTransform: "uppercase",
-            color: levelColor, background: `color-mix(in srgb, ${levelColor} 12%, white)`,
+            color: levelColor, background: `color-mix(in srgb, ${levelColor} 12%, var(--surface))`,
             padding: "2px 6px", borderRadius: 4,
           }}>{item.strength}</span>
           {vaultUnlocked && onEdit && (
@@ -847,8 +847,8 @@ function PasswordsView() {
           border: "1px solid var(--border)",
           borderRadius: 10,
           background: vaultUnlocked
-            ? "color-mix(in srgb, var(--ok) 7%, white)"
-            : "color-mix(in srgb, var(--warn) 8%, white)",
+            ? "color-mix(in srgb, var(--ok) 7%, var(--surface))"
+            : "color-mix(in srgb, var(--warn) 8%, var(--surface))",
           marginBottom: 18,
         }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>

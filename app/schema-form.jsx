@@ -209,7 +209,7 @@ const groupToggleStyles = {
   btn: (active) => ({
     flex: 1, height: 28, borderRadius: 5, fontSize: 11.5, fontWeight: 600, cursor: "pointer", fontFamily: "inherit",
     border: `1px solid ${active ? "var(--accent)" : "var(--border)"}`,
-    background: active ? "color-mix(in srgb,var(--accent) 8%,white)" : "white",
+    background: active ? "color-mix(in srgb,var(--accent) 8%,var(--surface))" : "white",
     color: active ? "var(--accent)" : "var(--muted-fg)",
   }),
 };

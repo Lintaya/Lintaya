@@ -98,7 +98,7 @@ function ContainersView({ onNavigate, onOpenConsole }) {
       </div>
 
       {error && (
-        <div style={{ fontSize: 12.5, color: "var(--err)", background: "color-mix(in srgb,var(--err) 8%,white)", border: "1px solid color-mix(in srgb,var(--err) 22%,var(--border))", borderRadius: 6, padding: "8px 12px", marginBottom: 12 }}>{error}</div>
+        <div style={{ fontSize: 12.5, color: "var(--err)", background: "color-mix(in srgb,var(--err) 8%,var(--surface))", border: "1px solid color-mix(in srgb,var(--err) 22%,var(--border))", borderRadius: 6, padding: "8px 12px", marginBottom: 12 }}>{error}</div>
       )}
 
       {!loading && containers.length > 0 && (
@@ -136,7 +136,7 @@ function ContainersView({ onNavigate, onOpenConsole }) {
                   {g.name} <span style={{ fontWeight: 400 }}>· {g.items.length}</span>
                   {g.collectedAt && (
                     <span style={{ fontWeight: 400, fontSize: 11 }} title={window.I18N.t("ui.containers.lastFetched", "Last retrieved: ") + new Date(g.collectedAt).toLocaleString(window.I18N.dateLocale())}>
-                      {" · consultado "}{timeAgo(g.collectedAt)}
+                      {" · "}{window.I18N.t("ui.containers.checkedWhen", "checked {0}", { 0: timeAgo(g.collectedAt) })}
                     </span>
                   )}
                 </div>
@@ -172,7 +172,7 @@ function ContainerCard({ c, onSelect }) {
     }}>
       <span style={{ width: 7, height: 7, borderRadius: 999, background: running ? "var(--ok)" : "var(--muted-fg)", flexShrink: 0 }} />
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 13.5, fontWeight: 600, color: "var(--fg)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={c.name}>{c.name || "(sin nombre)"}</div>
+        <div style={{ fontSize: 13.5, fontWeight: 600, color: "var(--fg)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={c.name}>{c.name || window.I18N.t("ui.containers.noName", "(no name)")}</div>
         <div style={{ fontSize: 11.5, color: "var(--muted-fg)", marginTop: 2, fontFamily: "var(--font-mono)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {c.image}{c.ports?.length ? ` · ${c.ports.join(", ")}` : ""}
         </div>
@@ -217,7 +217,7 @@ function ContainerDetail({ c, onClose, onOpenConsole }) {
   const loadLogs = (n) => {
     setLoadingLogs(true);
     window.HQ_API.request(`/api/containers/logs?${qs({ tail: n })}`)
-      .then(d => setLogs(d.logs || "(sin salida)"))
+      .then(d => setLogs(d.logs || window.I18N.t("ui.containers.noOutput", "(no output)")))
       .catch(e => setLogs(window.I18N.t("ui.containers.logsFailed", "(could not load logs:") + " " + e.message + ")"))
       .finally(() => setLoadingLogs(false));
   };
@@ -258,7 +258,7 @@ function ContainerDetail({ c, onClose, onOpenConsole }) {
           <div style={{ fontSize: 11, color: "var(--muted-fg)" }} title={new Date(c.collectedAt).toLocaleString(window.I18N.dateLocale())}>{window.I18N.t("ui.containers.fetched", "List data retrieved")} {timeAgo(c.collectedAt)} {window.I18N.t("ui.containers.liveHelp", "· status/logs above are loaded live")} </div>
         )}
 
-        {err && <div style={{ fontSize: 12, color: "var(--err)", background: "color-mix(in srgb,var(--err) 8%,white)", border: "1px solid color-mix(in srgb,var(--err) 22%,var(--border))", borderRadius: 6, padding: "8px 12px" }}>{err}</div>}
+        {err && <div style={{ fontSize: 12, color: "var(--err)", background: "color-mix(in srgb,var(--err) 8%,var(--surface))", border: "1px solid color-mix(in srgb,var(--err) 22%,var(--border))", borderRadius: 6, padding: "8px 12px" }}>{err}</div>}
 
         {/* Inspect */}
         <div>
@@ -298,7 +298,7 @@ function ContainerDetail({ c, onClose, onOpenConsole }) {
               <button onClick={() => loadLogs(tail)} disabled={loadingLogs} style={{ height: 26, padding: "0 10px", border: "1px solid var(--border)", background: "white", borderRadius: 5, fontSize: 11.5, cursor: "pointer", fontFamily: "inherit", color: "var(--fg)" }}>{loadingLogs ? "…" : window.I18N.t("ui.refresh", "↻ Refresh")}</button>
             </div>
           </div>
-          <pre style={{ margin: 0, background: "#0b0f14", color: "#cbd5e1", borderRadius: 6, padding: "10px 12px", fontSize: 11, lineHeight: 1.45, fontFamily: "var(--font-mono)", maxHeight: 360, overflow: "auto", whiteSpace: "pre-wrap", wordBreak: "break-all" }}>{logs === null ? window.I18N.t("settings.loading", "Loading…") : (logs || "(sin salida)")}</pre>
+          <pre style={{ margin: 0, background: "#0b0f14", color: "#cbd5e1", borderRadius: 6, padding: "10px 12px", fontSize: 11, lineHeight: 1.45, fontFamily: "var(--font-mono)", maxHeight: 360, overflow: "auto", whiteSpace: "pre-wrap", wordBreak: "break-all" }}>{logs === null ? window.I18N.t("settings.loading", "Loading…") : (logs || window.I18N.t("ui.containers.noOutput", "(no output)"))}</pre>
         </div>
       </div>
     </div>

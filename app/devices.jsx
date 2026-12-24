@@ -234,10 +234,10 @@ function VaultPickerModal({ dev, currentVaultItemId, vaultItems, onPick, onClose
             <div key={item.id} onClick={() => onPick(item.id)} style={{
               padding: "9px 14px", cursor: "pointer", display: "flex", alignItems: "center", gap: 10,
               borderBottom: "1px solid var(--border)",
-              background: item.id === currentVaultItemId ? "color-mix(in srgb, var(--accent) 8%, white)" : "white",
+              background: item.id === currentVaultItemId ? "color-mix(in srgb, var(--accent) 8%, var(--surface))" : "white",
             }}
             onMouseEnter={e => { if (item.id !== currentVaultItemId) e.currentTarget.style.background = "var(--muted)"; }}
-            onMouseLeave={e => { e.currentTarget.style.background = item.id === currentVaultItemId ? "color-mix(in srgb, var(--accent) 8%, white)" : "white"; }}>
+            onMouseLeave={e => { e.currentTarget.style.background = item.id === currentVaultItemId ? "color-mix(in srgb, var(--accent) 8%, var(--surface))" : "white"; }}>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontWeight: 500, fontSize: 13, display: "flex", alignItems: "center", gap: 6 }}>
                   {item.service}
@@ -418,7 +418,7 @@ function FabricPanel({ dev }) {
         <span style={{ fontSize: 9.5, fontWeight: 700, padding: "1px 5px", borderRadius: 3, background: "color-mix(in srgb,#13bef9 14%,white)", color: "#0b87b3", fontFamily: "var(--font-mono)" }}>{dev.fabricProvider}</span>
         <button onClick={collect} disabled={busy} style={{ ...btnStyle, marginLeft: "auto", height: 26, padding: "0 10px", opacity: busy ? .6 : 1 }}>{busy ? window.I18N.t("devices.collecting", "Collecting…") : "⟳ Colectar"}</button>
       </div>
-      {err && <div style={{ fontSize: 11.5, color: "var(--err)", background: "color-mix(in srgb,var(--err) 8%,white)", border: "1px solid color-mix(in srgb,var(--err) 22%,var(--border))", borderRadius: 6, padding: "7px 10px", marginBottom: 8 }}>{err === "vault-locked" ? window.I18N.t("ui.devices.locked", "Vault locked — unlock it in Passwords.") : err === "no-cred-linked" ? "Vincula una credencial al device primero." : err}</div>}
+      {err && <div style={{ fontSize: 11.5, color: "var(--err)", background: "color-mix(in srgb,var(--err) 8%,var(--surface))", border: "1px solid color-mix(in srgb,var(--err) 22%,var(--border))", borderRadius: 6, padding: "7px 10px", marginBottom: 8 }}>{err === "vault-locked" ? window.I18N.t("ui.devices.locked", "Vault locked — unlock it in Passwords.") : err === "no-cred-linked" ? "Vincula una credencial al device primero." : err}</div>}
       {loading ? <div style={{ fontSize: 12, color: "var(--muted-fg)" }}>{window.I18N.t("settings.loading", "Loading…")}</div>
         : !data?.collected ? <div style={{ fontSize: 12, color: "var(--muted-fg)" }}>{dt("devices.noDataYet", "No data yet.")} {window.I18N.t("ui.devices.press", "Click")} <b>{dt("devices.collect", "Colectar")}</b> {window.I18N.t("ui.devices.collectHelp", "(reads the MAC table and traffic over SSH and correlates them with vCenter).")}</div>
         : (<>
@@ -436,7 +436,7 @@ function FabricPanel({ dev }) {
               <thead><tr><th style={th}>VLAN</th><th style={th}>MAC</th><th style={th}>Port</th><th style={th}>In/Out</th><th style={{ ...th, fontFamily: "inherit" }}>VM</th></tr></thead>
               <tbody>
                 {data.rows.map((r, i) => (
-                  <tr key={i} style={{ background: r.workload ? "white" : "color-mix(in srgb,var(--warn) 7%,white)" }}>
+                  <tr key={i} style={{ background: r.workload ? "white" : "color-mix(in srgb,var(--warn) 7%,var(--surface))" }}>
                     <td style={td}>{r.segment}</td>
                     <td style={td}>{r.mac}</td>
                     <td style={td}>{r.port}</td>
@@ -492,7 +492,7 @@ function DeviceDetail({ dev, vaultItem, vaultItems, onClose, onSSH, onLinkVault 
           <div style={section}>{dt("devices.vaultCredential", "Vault credential")}</div>
           {vaultItem ? (
             <div style={{ border: "1px solid var(--border)", borderRadius: 6, overflow: "hidden" }}>
-              <div style={{ display: "grid", gridTemplateColumns: "max-content 1fr", gap: "5px 10px", fontSize: 12, padding: "10px 12px", background: "color-mix(in srgb, var(--ok) 6%, white)" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "max-content 1fr", gap: "5px 10px", fontSize: 12, padding: "10px 12px", background: "color-mix(in srgb, var(--ok) 6%, var(--surface))" }}>
                 <span style={kk}>{dt("devices.service", "Service")}</span> <span style={{ fontWeight: 500 }}>{vaultItem.service}</span>
                 <span style={kk}>{dt("devices.sshUser", "User")}</span>    <span style={{ fontFamily: "var(--font-mono)" }}>{vaultItem.user || vaultItem.username}</span>
                 {vaultItem.url && <><span style={kk}>URL</span> <span style={{ fontFamily: "var(--font-mono)", fontSize: 11 }}>{vaultItem.url}</span></>}
@@ -581,7 +581,7 @@ function FilterSelect({ label, value, options, onChange }) {
         style={{
           height: 32, padding: "0 26px 0 8px", border: "1px solid var(--border)",
           borderRadius: 6, fontSize: 12, fontFamily: "inherit",
-          background: "white", color: "var(--fg)", cursor: "pointer",
+          backgroundColor: "var(--surface)", color: "var(--fg)", cursor: "pointer",
           appearance: "none",
           backgroundImage: "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%2378716c' stroke-width='2'><polyline points='6 9 12 15 18 9'/></svg>\")",
           backgroundRepeat: "no-repeat", backgroundPosition: "right 8px center",
@@ -768,7 +768,7 @@ function NewDeviceModal({ onSave, onClose, vaultItems = [] }) {
               value={form.notes} onChange={e=>set("notes",e.target.value)} placeholder="Any notes about this device…" />
           </div>
 
-          {err && <p style={{ margin:0, fontSize:12, color:"var(--err)", background:"color-mix(in srgb,var(--err) 8%,white)", padding:"6px 10px", borderRadius:6 }}>{err}</p>}
+          {err && <p style={{ margin:0, fontSize:12, color:"var(--err)", background:"color-mix(in srgb,var(--err) 8%,var(--surface))", padding:"6px 10px", borderRadius:6 }}>{err}</p>}
 
           <div style={{ display:"flex", justifyContent:"flex-end", gap:8, paddingTop:4 }}>
             <button type="button" onClick={onClose} style={{ height:34, padding:"0 16px", border:"1px solid var(--border)", borderRadius:6, background:"white", fontSize:13, fontFamily:"inherit", cursor:"pointer" }}>
@@ -957,7 +957,7 @@ function EditDeviceModal({ dev, onSave, onClose, vaultItems = [] }) {
               value={form.notes} onChange={e=>set("notes",e.target.value)} />
           </div>
 
-          {err && <p style={{ margin:0, fontSize:12, color:"var(--err)", background:"color-mix(in srgb,var(--err) 8%,white)", padding:"6px 10px", borderRadius:6 }}>{err}</p>}
+          {err && <p style={{ margin:0, fontSize:12, color:"var(--err)", background:"color-mix(in srgb,var(--err) 8%,var(--surface))", padding:"6px 10px", borderRadius:6 }}>{err}</p>}
 
           <div style={{ display:"flex", justifyContent:"flex-end", gap:8, paddingTop:4 }}>
             <button type="button" onClick={onClose} style={{ height:34, padding:"0 16px", border:"1px solid var(--border)", borderRadius:6, background:"white", fontSize:13, fontFamily:"inherit", cursor:"pointer" }}>
@@ -1323,7 +1323,7 @@ function DevicesView({ onOpenSSH, onCountChange }) {
             <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--muted-fg)" }}>
               Sort:
               <select value={sortBy} onChange={e => setSortBy(e.target.value)}
-                style={{ height: 32, padding: "0 24px 0 8px", border: "1px solid var(--border)", borderRadius: 6, fontSize: 12, fontFamily: "inherit", background: "white", color: "var(--fg)", cursor: "pointer", appearance: "none",
+                style={{ height: 32, padding: "0 24px 0 8px", border: "1px solid var(--border)", borderRadius: 6, fontSize: 12, fontFamily: "inherit", backgroundColor: "var(--surface)", color: "var(--fg)", cursor: "pointer", appearance: "none",
                   backgroundImage: "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%2378716c' stroke-width='2'><polyline points='6 9 12 15 18 9'/></svg>\")",
                   backgroundRepeat: "no-repeat", backgroundPosition: "right 6px center" }}>
                 <option value="name">{dt("devices.name", "Name")}</option>

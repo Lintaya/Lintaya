@@ -83,7 +83,7 @@ function FilterChip({ label, value, options, onChange }) {
       {label}:
       <select value={value} onChange={e => onChange(e.target.value)} style={{
         height: 32, padding: "0 26px 0 8px", border: "1px solid var(--border)",
-        borderRadius: 6, fontSize: 12, fontFamily: "inherit", background: "white", color: "var(--fg)", cursor: "pointer",
+        borderRadius: 6, fontSize: 12, fontFamily: "inherit", backgroundColor: "var(--surface)", color: "var(--fg)", cursor: "pointer",
         appearance: "none",
         backgroundImage: "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%2378716c' stroke-width='2'><polyline points='6 9 12 15 18 9'/></svg>\")",
         backgroundRepeat: "no-repeat", backgroundPosition: "right 8px center",
@@ -371,7 +371,7 @@ function BlockCatalogView({ isMobile }) {
                   <td className="blocks-catalog-secondary" style={{ padding: "8px 12px", color: "var(--muted-fg)" }}>{bct("blocks.fixed", "Fixed")}</td>
                   <td className="blocks-catalog-secondary" style={{ padding: "8px 12px" }}>
                     {inHome(b)
-                      ? <span style={{ fontSize: 10.5, fontWeight: 700, padding: "2px 7px", borderRadius: 999, background: "color-mix(in srgb, var(--ok) 14%, white)", color: "var(--ok)" }}>{window.I18N.t("blocks.inHome", "On Home")}</span>
+                      ? <span style={{ fontSize: 10.5, fontWeight: 700, padding: "2px 7px", borderRadius: 999, background: "color-mix(in srgb, var(--ok) 14%, var(--surface))", color: "var(--ok)" }}>{window.I18N.t("blocks.inHome", "On Home")}</span>
                       : <span style={{ fontSize: 10.5, fontWeight: 700, padding: "2px 7px", borderRadius: 999, background: "var(--muted)", color: "var(--muted-fg)" }}>{bct("blocks.noAdded", "Not added")}</span>}
                   </td>
                   <td className="blocks-catalog-actions" style={{ padding: "8px 12px", textAlign: "right", display: "flex", gap: 6, justifyContent: "flex-end", whiteSpace: "nowrap" }}>
@@ -406,13 +406,13 @@ function BlockCatalogView({ isMobile }) {
                   </td>
                   <td className="blocks-catalog-secondary" style={{ padding: "8px 12px", color: "var(--muted-fg)", textTransform: "capitalize" }}>{b.kind === "content" ? "IA" : b.kind === "qr" ? "QR" : b.connectorId}</td>
                   <td className="blocks-catalog-secondary" style={{ padding: "8px 12px" }}>
-                    <span style={{ fontSize: 10.5, fontWeight: 700, padding: "2px 7px", borderRadius: 999, background: "color-mix(in srgb, var(--accent) 14%, white)", color: "var(--accent)" }}>{bct("blocks.custom", "Custom")}</span>
+                    <span style={{ fontSize: 10.5, fontWeight: 700, padding: "2px 7px", borderRadius: 999, background: "color-mix(in srgb, var(--accent) 14%, var(--surface))", color: "var(--accent)" }}>{bct("blocks.custom", "Custom")}</span>
                   </td>
                   <td className="blocks-catalog-secondary" style={{ padding: "8px 12px" }}>
                     {b.active === false
                       ? <span style={{ fontSize: 10.5, fontWeight: 700, padding: "2px 7px", borderRadius: 999, background: "var(--muted)", color: "var(--muted-fg)" }}>{bct("blocks.hidden", "Hidden")}</span>
                       : inHome(b)
-                        ? <span style={{ fontSize: 10.5, fontWeight: 700, padding: "2px 7px", borderRadius: 999, background: "color-mix(in srgb, var(--ok) 14%, white)", color: "var(--ok)" }}>{bct("blocks.inHome", "On Home")}</span>
+                        ? <span style={{ fontSize: 10.5, fontWeight: 700, padding: "2px 7px", borderRadius: 999, background: "color-mix(in srgb, var(--ok) 14%, var(--surface))", color: "var(--ok)" }}>{bct("blocks.inHome", "On Home")}</span>
                         : <span style={{ fontSize: 10.5, fontWeight: 700, padding: "2px 7px", borderRadius: 999, background: "var(--muted)", color: "var(--muted-fg)" }}>{bct("blocks.noAdded", "Not added")}</span>}
                   </td>
                   <td className="blocks-catalog-actions" style={{ padding: "8px 12px", textAlign: "right", display: "flex", gap: 6, justifyContent: "flex-end", whiteSpace: "nowrap" }}>

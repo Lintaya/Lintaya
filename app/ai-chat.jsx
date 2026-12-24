@@ -555,7 +555,7 @@ function ToolProposalCard({ proposal, busy, onConfirm, onCancel }) {
   return (
     <div style={{
       marginBottom: 10, padding: "10px 12px", borderRadius: 10,
-      border: "1px solid var(--accent)", background: "color-mix(in srgb, var(--accent) 6%, white)",
+      border: "1px solid var(--accent)", background: "color-mix(in srgb, var(--accent) 6%, var(--surface))",
     }}>
       <div style={{ fontSize: 12.5, color: "var(--fg)", marginBottom: 8 }}>{proposal.label}</div>
       <div style={{ display: "flex", gap: 6 }}>

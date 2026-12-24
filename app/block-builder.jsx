@@ -284,7 +284,7 @@ function DetailView({ item, connector, scope, onClose }) {
   const fallbackFields = [
     ["Title", item.title],
     item.subtitle && ["Subtitle", item.subtitle],
-    item.timestamp && ["When", new Date(item.timestamp).toLocaleString()],
+    item.timestamp && ["When", new Date(item.timestamp).toLocaleString(window.I18N.dateLocale())],
     item.url && ["URL", item.url],
   ].filter(Boolean);
 
@@ -292,9 +292,9 @@ function DetailView({ item, connector, scope, onClose }) {
     ["State", detail.state?.name || null],
     ["Priority", item.badge?.text || null],
     item.subtitle && ["Project", item.subtitle],
-    detail.due_date && ["Due date", new Date(detail.due_date).toLocaleDateString()],
-    detail.created_at && ["Created", new Date(detail.created_at).toLocaleString()],
-    detail.updated_at && ["Updated", new Date(detail.updated_at).toLocaleString()],
+    detail.due_date && ["Due date", new Date(detail.due_date).toLocaleDateString(window.I18N.dateLocale())],
+    detail.created_at && ["Created", new Date(detail.created_at).toLocaleString(window.I18N.dateLocale())],
+    detail.updated_at && ["Updated", new Date(detail.updated_at).toLocaleString(window.I18N.dateLocale())],
   ].filter(Boolean).filter(([, v]) => v) : null;
 
   const fields = planeFields || fallbackFields;
@@ -315,7 +315,7 @@ function DetailView({ item, connector, scope, onClose }) {
         </div>
         <div style={{ flex: 1, overflow: "auto", padding: 16 }}>
           {loading && <div style={{ padding: 20, textAlign: "center", color: "var(--muted-fg)", fontSize: 12 }}>{window.I18N.t("settings.loading", "Loading…")}</div>}
-          {error && <div style={{ padding: 12, color: "var(--err)", fontSize: 12.5, background: "color-mix(in srgb, var(--err) 8%, white)", borderRadius: 6, marginBottom: 12 }}>{error}</div>}
+          {error && <div style={{ padding: 12, color: "var(--err)", fontSize: 12.5, background: "color-mix(in srgb, var(--err) 8%, var(--surface))", borderRadius: 6, marginBottom: 12 }}>{error}</div>}
           {!loading && isMarkdown ? (
             <div dangerouslySetInnerHTML={{ __html: sanitizeContentHtml(renderMarkdown((detail?.text) || "_Sin contenido._")) }} />
           ) : !loading && (
@@ -518,7 +518,7 @@ function StepConnector({ connectors, value, onSelect }) {
               <button key={c.id} type="button" aria-pressed={active} onClick={() => onSelect(c.id)} style={{
                 display: "flex", alignItems: "center", gap: 6, padding: "6px 7px",
                 border: "1px solid " + (active ? "var(--accent)" : "var(--border)"),
-                background: active ? "color-mix(in srgb, var(--accent) 6%, white)" : "white",
+                background: active ? "color-mix(in srgb, var(--accent) 6%, var(--surface))" : "white",
                 borderRadius: 7, cursor: "pointer", textAlign: "left", fontFamily: "inherit", position: "relative",
               }}>
                 <BlockLogo connectorId={c.type || c.id} color={c.color} icon={c.icon} size={22} />
@@ -547,7 +547,7 @@ function StepDataType({ connector, value, onSelect }) {
           <button key={dt.id} type="button" aria-pressed={active} onClick={() => onSelect(dt.id)} style={{
             display: "flex", flexDirection: "column", gap: 2, textAlign: "left", padding: "9px 12px",
             border: "1px solid " + (active ? "var(--accent)" : "var(--border)"),
-            background: active ? "color-mix(in srgb, var(--accent) 6%, white)" : "white",
+            background: active ? "color-mix(in srgb, var(--accent) 6%, var(--surface))" : "white",
             borderRadius: 7, cursor: "pointer", fontFamily: "inherit",
           }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -577,7 +577,7 @@ function StepScope({ connector, scope, onScope, count, onCount }) {
               <button key={s.id} type="button" aria-pressed={active} onClick={() => onScope(s.id)} style={{
                 display: "flex", alignItems: "center", gap: 8, padding: "7px 10px", textAlign: "left",
                 border: "1px solid " + (active ? "var(--accent)" : "var(--border)"),
-                background: active ? "color-mix(in srgb, var(--accent) 6%, white)" : "white",
+                background: active ? "color-mix(in srgb, var(--accent) 6%, var(--surface))" : "white",
                 borderRadius: 6, cursor: "pointer", fontFamily: "var(--font-mono)", fontSize: 12,
                 color: active ? "var(--accent)" : "var(--fg)",
               }}>

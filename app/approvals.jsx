@@ -115,7 +115,7 @@ function ApprovalCenterView() {
               </div>
               <strong style={{ fontWeight: 600 }}>{isAssistant ? window.I18N.t("settings.pane.ai", "AI Assistant") : approval.connectionId}</strong>
               <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--muted-fg)" }}>{approval.requester === "unverified:local" ? apt("approvals.notIdentified", "Not identified") : approval.requester}</span>
-              <span style={{ color: "var(--muted-fg)", fontSize: 11.5 }}>{new Date(approval.expiresAt).toLocaleString()}</span>
+              <span style={{ color: "var(--muted-fg)", fontSize: 11.5 }}>{new Date(approval.expiresAt).toLocaleString(window.I18N.dateLocale())}</span>
               <div style={{ display: "flex", justifyContent: "flex-end", gap: 6 }}>
                 <button type="button" disabled={busy} onClick={() => resolve(approval.id, "reject")} style={{ height: 28, padding: "0 10px", border: "1px solid var(--border)", borderRadius: 5, background: "white", cursor: busy ? "wait" : "pointer", font: "inherit", fontSize: 11.5 }}>{window.I18N.t("ui.approvals.reject", "Reject")}</button>
                 <button type="button" disabled={busy} onClick={() => resolve(approval.id, "approve")} style={{ height: 28, padding: "0 10px", border: `1px solid ${approveBorder}`, borderRadius: 5, background: approveBg, color: "white", cursor: busy ? "wait" : "pointer", font: "inherit", fontSize: 11.5, fontWeight: 700 }}>{busy ? window.I18N.t("connectors.card.working", "Working…") : approveLabel}</button>

@@ -129,7 +129,7 @@
 
   const alertStyle = {
     padding: "10px 12px", borderRadius: 8, marginBottom: 12, fontSize: 12.5,
-    background: "color-mix(in srgb, var(--err) 8%, white)", color: "var(--err)",
+    background: "color-mix(in srgb, var(--err) 8%, var(--surface))", color: "var(--err)",
     border: "1px solid color-mix(in srgb, var(--err) 25%, var(--border))",
   };
 

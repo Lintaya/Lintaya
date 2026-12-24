@@ -281,7 +281,7 @@ function FilterChip({ label, value, options, onChange }) {
       {label}:
       <select value={value} onChange={e => onChange(e.target.value)} style={{
         height: 32, padding: "0 26px 0 8px", border: "1px solid var(--border)",
-        borderRadius: 6, fontSize: 12, fontFamily: "inherit", background: "white", color: "var(--fg)", cursor: "pointer",
+        borderRadius: 6, fontSize: 12, fontFamily: "inherit", backgroundColor: "var(--surface)", color: "var(--fg)", cursor: "pointer",
         appearance: "none",
         backgroundImage: "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%2378716c' stroke-width='2'><polyline points='6 9 12 15 18 9'/></svg>\")",
         backgroundRepeat: "no-repeat", backgroundPosition: "right 8px center",
@@ -296,7 +296,7 @@ function BoardStatusPill({ ok, label }) {
   return (
     <span style={{
       fontSize: 10.5, fontWeight: 700, padding: "2px 7px", borderRadius: 999,
-      background: ok ? "color-mix(in srgb, var(--ok) 14%, white)" : "var(--muted)",
+      background: ok ? "color-mix(in srgb, var(--ok) 14%, var(--surface))" : "var(--muted)",
       color: ok ? "var(--ok)" : "var(--muted-fg)",
     }}>{label}</span>
   );

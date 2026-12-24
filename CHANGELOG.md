@@ -35,6 +35,11 @@ Semantic Versioning, beginning with prereleases before the first stable release.
 
 ### Fixed
 
+- Repositories and Containers no longer mix Spanish and English: buttons,
+  filters, status labels, tabs and messages follow the language in Settings.
+  Dates across Lintaya do too.
+- Dark mode: the filter menus showed white text on white, and the green, amber
+  and red labels were almost unreadable.
 - An open Lintaya no longer comes up blank after an update that changes a
   browser library. The browser kept showing the previous page, which refuses the
   new files. This update is the last one that may need one manual reload.

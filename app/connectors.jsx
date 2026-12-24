@@ -254,9 +254,9 @@ function ConnectorLifecycleBadge({ lifecycle, version }) {
 }
 
 const STATUS_META = {
-  ok:      { label: "Connected",     dot: "var(--ok)",      bg: "color-mix(in srgb, var(--ok) 14%, white)",   fg: "var(--ok)",      icon: "●" },
+  ok:      { label: "Connected",     dot: "var(--ok)",      bg: "color-mix(in srgb, var(--ok) 14%, var(--surface))",   fg: "var(--ok)",      icon: "●" },
   warn:    { label: "Warning",       dot: "var(--warn)",    bg: "color-mix(in srgb, var(--warn) 16%, white)", fg: "#9a6f00",        icon: "▲" },
-  error:   { label: "Error",         dot: "var(--err)",     bg: "color-mix(in srgb, var(--err) 14%, white)",  fg: "var(--err)",     icon: "✕" },
+  error:   { label: "Error",         dot: "var(--err)",     bg: "color-mix(in srgb, var(--err) 14%, var(--surface))",  fg: "var(--err)",     icon: "✕" },
   offline: { label: "Disconnected",  dot: "var(--muted-fg)", bg: "var(--muted)",                              fg: "var(--muted-fg)", icon: "○" },
 };
 // Reused by app.jsx's ConnectorModulesPage (Módulos) so its status pills match
@@ -546,7 +546,7 @@ function VCenterConfigPanel({ connId, onSaved }) {
     <>
       <form onSubmit={handleSave} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         {/* Vault quick-fill */}
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "8px 10px", background: pickedVaultItem ? "color-mix(in srgb, var(--accent) 7%, white)" : "var(--muted)", borderRadius: 6, border: `1px solid ${pickedVaultItem ? "color-mix(in srgb, var(--accent) 25%, var(--border))" : "var(--border)"}` }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "8px 10px", background: pickedVaultItem ? "color-mix(in srgb, var(--accent) 7%, var(--surface))" : "var(--muted)", borderRadius: 6, border: `1px solid ${pickedVaultItem ? "color-mix(in srgb, var(--accent) 25%, var(--border))" : "var(--border)"}` }}>
           <div style={{ fontSize: 12, color: pickedVaultItem ? "var(--accent)" : "var(--muted-fg)" }}>
             {pickedVaultItem
               ? <span>{t("connectors.vault.using")} <b>{pickedVaultItem.service}</b> · {pickedVaultItem.user || pickedVaultItem.username}</span>
@@ -571,7 +571,7 @@ function VCenterConfigPanel({ connId, onSaved }) {
           />
         )}
 
-        {err && <div style={{ fontSize: 11.5, color: "var(--err)", background: "color-mix(in srgb,var(--err) 8%,white)", border: "1px solid color-mix(in srgb,var(--err) 20%,var(--border))", borderRadius: 5, padding: "6px 8px" }}>{err}</div>}
+        {err && <div style={{ fontSize: 11.5, color: "var(--err)", background: "color-mix(in srgb,var(--err) 8%,var(--surface))", border: "1px solid color-mix(in srgb,var(--err) 20%,var(--border))", borderRadius: 5, padding: "6px 8px" }}>{err}</div>}
         <button type="submit" disabled={saving}
           style={{ height: 30, padding: "0 14px", background: "var(--accent)", color: "white", border: 0, borderRadius: 5, fontSize: 12, fontWeight: 600, cursor: saving ? "not-allowed" : "pointer", fontFamily: "inherit", display: "flex", alignItems: "center", gap: 6, opacity: saving ? .7 : 1, alignSelf: "flex-start" }}>
           {saving && <Spinner size={11} color="white" />}
@@ -651,7 +651,7 @@ function BWConfigPanel({ onSaved }) {
         <window.SchemaFields schema={schema} values={values} connectorId="bw"
           onChange={(key, v) => setValues(prev => ({ ...prev, [key]: v }))} />
       )}
-      {err && <div style={{ fontSize: 11.5, color: "var(--err)", background: "color-mix(in srgb,var(--err) 8%,white)", border: "1px solid color-mix(in srgb,var(--err) 20%,var(--border))", borderRadius: 5, padding: "6px 8px" }}>{err}</div>}
+      {err && <div style={{ fontSize: 11.5, color: "var(--err)", background: "color-mix(in srgb,var(--err) 8%,var(--surface))", border: "1px solid color-mix(in srgb,var(--err) 20%,var(--border))", borderRadius: 5, padding: "6px 8px" }}>{err}</div>}
       <button type="submit" disabled={saving}
         style={{ height: 30, padding: "0 14px", background: "#175ddc", color: "white", border: 0, borderRadius: 5, fontSize: 12, fontWeight: 600, cursor: saving ? "not-allowed" : "pointer", fontFamily: "inherit", display: "flex", alignItems: "center", gap: 6, opacity: saving ? .7 : 1, alignSelf: "flex-start" }}>
         {saving && <Spinner size={11} color="white" />}
@@ -729,7 +729,7 @@ function PlaneConfigPanel({ onSaved, id = "plane" }) {
       <div style={{ fontSize: 10.5, color: "var(--muted-fg)", marginTop: -4 }}>
         {t("connectors.config.planeSlugInfo")}<b>my-workspace</b>/…
       </div>
-      {err && <div style={{ fontSize: 11.5, color: "var(--err)", background: "color-mix(in srgb,var(--err) 8%,white)", border: "1px solid color-mix(in srgb,var(--err) 20%,var(--border))", borderRadius: 5, padding: "6px 8px" }}>{err}</div>}
+      {err && <div style={{ fontSize: 11.5, color: "var(--err)", background: "color-mix(in srgb,var(--err) 8%,var(--surface))", border: "1px solid color-mix(in srgb,var(--err) 20%,var(--border))", borderRadius: 5, padding: "6px 8px" }}>{err}</div>}
       <button type="submit" disabled={saving}
         style={{ height: 30, padding: "0 14px", background: "#f97316", color: "white", border: 0, borderRadius: 5, fontSize: 12, fontWeight: 600, cursor: saving ? "not-allowed" : "pointer", fontFamily: "inherit", display: "flex", alignItems: "center", gap: 6, opacity: saving ? .7 : 1, alignSelf: "flex-start" }}>
         {saving && <Spinner size={11} color="white" />}
@@ -811,7 +811,7 @@ function QportalConfigPanel({ onSaved, id = "qportal" }) {
   return (
     <>
       <form onSubmit={handleSave} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "8px 10px", background: pickedVaultItem ? "color-mix(in srgb, var(--accent) 7%, white)" : "var(--muted)", borderRadius: 6, border: `1px solid ${pickedVaultItem ? "color-mix(in srgb, var(--accent) 25%, var(--border))" : "var(--border)"}` }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "8px 10px", background: pickedVaultItem ? "color-mix(in srgb, var(--accent) 7%, var(--surface))" : "var(--muted)", borderRadius: 6, border: `1px solid ${pickedVaultItem ? "color-mix(in srgb, var(--accent) 25%, var(--border))" : "var(--border)"}` }}>
           <div style={{ fontSize: 12, color: pickedVaultItem ? "var(--accent)" : "var(--muted-fg)" }}>
             {pickedVaultItem ? <span>{t("connectors.vault.using")} <b>{pickedVaultItem.service}</b> · {pickedVaultItem.user || pickedVaultItem.username}</span> : <span>{t("connectors.vault.fillFromVault")}</span>}
           </div>
@@ -831,7 +831,7 @@ function QportalConfigPanel({ onSaved, id = "qportal" }) {
             secretPlaceholder={pickedVaultItem ? t("connectors.vault.filledPlaceholder") : undefined}
           />
         )}
-        {err && <div style={{ fontSize: 11.5, color: "var(--err)", background: "color-mix(in srgb,var(--err) 8%,white)", border: "1px solid color-mix(in srgb,var(--err) 20%,var(--border))", borderRadius: 5, padding: "6px 8px" }}>{err}</div>}
+        {err && <div style={{ fontSize: 11.5, color: "var(--err)", background: "color-mix(in srgb,var(--err) 8%,var(--surface))", border: "1px solid color-mix(in srgb,var(--err) 20%,var(--border))", borderRadius: 5, padding: "6px 8px" }}>{err}</div>}
         <button type="submit" disabled={saving} style={{ height: 30, padding: "0 14px", background: "#0ea5e9", color: "white", border: 0, borderRadius: 5, fontSize: 12, fontWeight: 600, cursor: saving ? "not-allowed" : "pointer", fontFamily: "inherit", display: "flex", alignItems: "center", gap: 6, opacity: saving ? .7 : 1, alignSelf: "flex-start" }}>
           {saving && <Spinner size={11} color="white" />}
           {saving ? t("connectors.saving") : t("connectors.config.saveConfig")}
@@ -938,11 +938,11 @@ function OutlookConfigPanel({ onSaved, id = "outlook" }) {
       )}
 
       {connected ? (
-        <div style={{ fontSize: 12, color: "var(--ok)", background: "color-mix(in srgb,var(--ok) 8%,white)", border: "1px solid color-mix(in srgb,var(--ok) 22%,var(--border))", borderRadius: 5, padding: "7px 10px" }}>
+        <div style={{ fontSize: 12, color: "var(--ok)", background: "color-mix(in srgb,var(--ok) 8%,var(--surface))", border: "1px solid color-mix(in srgb,var(--ok) 22%,var(--border))", borderRadius: 5, padding: "7px 10px" }}>
           {t("connectors.outlook.accountConnected")}{user ? ` · ${user}` : ""}. {t("connectors.outlook.useSyncNow")} <b>{t("connectors.card.syncNow")}</b> {t("connectors.outlook.syncHint")}
         </div>
       ) : device ? (
-        <div style={{ fontSize: 12.5, lineHeight: 1.6, background: "color-mix(in srgb,var(--accent) 7%,white)", border: "1px solid color-mix(in srgb,var(--accent) 22%,var(--border))", borderRadius: 6, padding: "10px 12px" }}>
+        <div style={{ fontSize: 12.5, lineHeight: 1.6, background: "color-mix(in srgb,var(--accent) 7%,var(--surface))", border: "1px solid color-mix(in srgb,var(--accent) 22%,var(--border))", borderRadius: 6, padding: "10px 12px" }}>
           <div style={{ marginBottom: 6 }}>{t("connectors.outlook.step1Open")} <a href={device.verification_uri} target="_blank" rel="noreferrer" style={{ color: "var(--accent)", fontWeight: 600 }}>{device.verification_uri}</a></div>
           <div style={{ marginBottom: 6 }}>{t("connectors.outlook.step2Enter")}</div>
           <div style={{ fontFamily: "var(--font-mono)", fontSize: 20, fontWeight: 700, letterSpacing: 2, color: "var(--accent)", userSelect: "all" }}>{device.user_code}</div>
@@ -952,7 +952,7 @@ function OutlookConfigPanel({ onSaved, id = "outlook" }) {
         </div>
       ) : null}
 
-      {err && <div style={{ fontSize: 11.5, color: "var(--err)", background: "color-mix(in srgb,var(--err) 8%,white)", border: "1px solid color-mix(in srgb,var(--err) 20%,var(--border))", borderRadius: 5, padding: "6px 8px" }}>{err}</div>}
+      {err && <div style={{ fontSize: 11.5, color: "var(--err)", background: "color-mix(in srgb,var(--err) 8%,var(--surface))", border: "1px solid color-mix(in srgb,var(--err) 20%,var(--border))", borderRadius: 5, padding: "6px 8px" }}>{err}</div>}
 
       <div style={{ display: "flex", gap: 6 }}>
         <button type="submit" disabled={saving} style={{ height: 30, padding: "0 14px", background: "#0078d4", color: "white", border: 0, borderRadius: 5, fontSize: 12, fontWeight: 600, cursor: saving ? "not-allowed" : "pointer", fontFamily: "inherit", display: "flex", alignItems: "center", gap: 6, opacity: saving ? .7 : 1 }}>
@@ -1030,7 +1030,7 @@ function PortainerConfigPanel({ onSaved, id = "portainer" }) {
         <window.SchemaFields schema={schema} values={values} connectorId="portainer"
           onChange={(key, v) => setValues(prev => ({ ...prev, [key]: v }))} />
       )}
-      {err && <div style={{ fontSize: 11.5, color: "var(--err)", background: "color-mix(in srgb,var(--err) 8%,white)", border: "1px solid color-mix(in srgb,var(--err) 20%,var(--border))", borderRadius: 5, padding: "6px 8px" }}>{err}</div>}
+      {err && <div style={{ fontSize: 11.5, color: "var(--err)", background: "color-mix(in srgb,var(--err) 8%,var(--surface))", border: "1px solid color-mix(in srgb,var(--err) 20%,var(--border))", borderRadius: 5, padding: "6px 8px" }}>{err}</div>}
       <button type="submit" disabled={saving} style={{ height: 30, padding: "0 14px", background: "#C080FF", color: "white", border: 0, borderRadius: 5, fontSize: 12, fontWeight: 600, cursor: saving ? "not-allowed" : "pointer", fontFamily: "inherit", display: "flex", alignItems: "center", gap: 6, opacity: saving ? .7 : 1, alignSelf: "flex-start" }}>
         {saving && <Spinner size={11} color="white" />}{saving ? t("connectors.saving") : t("connectors.config.saveConfig")}
       </button>
@@ -1101,7 +1101,7 @@ function GitlabConfigPanel({ onSaved, id = "gitlab" }) {
       <div style={{ fontSize: 10.5, color: "var(--muted-fg)", marginTop: -4 }}>
         {t("connectors.gitlab.help1")} <b>read_api</b> {t("connectors.gitlab.help2")} <b>read_repository</b> {t("connectors.gitlab.help3")}
       </div>
-      {err && <div style={{ fontSize: 11.5, color: "var(--err)", background: "color-mix(in srgb,var(--err) 8%,white)", border: "1px solid color-mix(in srgb,var(--err) 20%,var(--border))", borderRadius: 5, padding: "6px 8px" }}>{err}</div>}
+      {err && <div style={{ fontSize: 11.5, color: "var(--err)", background: "color-mix(in srgb,var(--err) 8%,var(--surface))", border: "1px solid color-mix(in srgb,var(--err) 20%,var(--border))", borderRadius: 5, padding: "6px 8px" }}>{err}</div>}
       <button type="submit" disabled={saving}
         style={{ height: 30, padding: "0 14px", background: "#380D75", color: "white", border: 0, borderRadius: 5, fontSize: 12, fontWeight: 600, cursor: saving ? "not-allowed" : "pointer", fontFamily: "inherit", display: "flex", alignItems: "center", gap: 6, opacity: saving ? .7 : 1, alignSelf: "flex-start" }}>
         {saving && <Spinner size={11} color="white" />}
@@ -1185,7 +1185,7 @@ function GithubConfigPanel({ onSaved, id = "github" }) {
           {t("connectors.github.createToken")}
         </a> {t("connectors.github.scopeIntro")} <b>repo</b> {t("connectors.github.scopeMid")} <b>workflow</b> {t("connectors.github.scopeTail")}
       </div>
-      {err && <div style={{ fontSize: 11.5, color: "var(--err)", background: "color-mix(in srgb,var(--err) 8%,white)", border: "1px solid color-mix(in srgb,var(--err) 20%,var(--border))", borderRadius: 5, padding: "6px 8px" }}>{err}</div>}
+      {err && <div style={{ fontSize: 11.5, color: "var(--err)", background: "color-mix(in srgb,var(--err) 8%,var(--surface))", border: "1px solid color-mix(in srgb,var(--err) 20%,var(--border))", borderRadius: 5, padding: "6px 8px" }}>{err}</div>}
       <button type="submit" disabled={saving}
         style={{ height: 30, padding: "0 14px", background: "#24292f", color: "white", border: 0, borderRadius: 5, fontSize: 12, fontWeight: 600, cursor: saving ? "not-allowed" : "pointer", fontFamily: "inherit", display: "flex", alignItems: "center", gap: 6, opacity: saving ? .7 : 1, alignSelf: "flex-start" }}>
         {saving && <Spinner size={11} color="white" />}
@@ -1280,7 +1280,7 @@ function BitbucketConfigPanel({ onSaved, id = "bitbucket" }) {
           </>
         )}
       </div>
-      {err && <div style={{ fontSize: 11.5, color: "var(--err)", background: "color-mix(in srgb,var(--err) 8%,white)", border: "1px solid color-mix(in srgb,var(--err) 20%,var(--border))", borderRadius: 5, padding: "6px 8px" }}>{err}</div>}
+      {err && <div style={{ fontSize: 11.5, color: "var(--err)", background: "color-mix(in srgb,var(--err) 8%,var(--surface))", border: "1px solid color-mix(in srgb,var(--err) 20%,var(--border))", borderRadius: 5, padding: "6px 8px" }}>{err}</div>}
       <button type="submit" disabled={saving}
         style={{ height: 30, padding: "0 14px", background: "#0052CC", color: "white", border: 0, borderRadius: 5, fontSize: 12, fontWeight: 600, cursor: saving ? "not-allowed" : "pointer", fontFamily: "inherit", display: "flex", alignItems: "center", gap: 6, opacity: saving ? .7 : 1, alignSelf: "flex-start" }}>
         {saving && <Spinner size={11} color="white" />}
@@ -1417,7 +1417,7 @@ function LinkedinConfigPanel({ onSaved, id = "linkedin" }) {
         {t("ui.linkedin.redirectHelp", "Register this redirect URL:")} <code style={{ fontFamily: "var(--font-mono)" }}>{`${location.origin}/api/connectors/${id}/oauth/callback`}</code>
       </div>
 
-      {err && <div style={{ fontSize: 11.5, color: "var(--err)", background: "color-mix(in srgb,var(--err) 8%,white)", border: "1px solid color-mix(in srgb,var(--err) 20%,var(--border))", borderRadius: 5, padding: "6px 8px" }}>{err}</div>}
+      {err && <div style={{ fontSize: 11.5, color: "var(--err)", background: "color-mix(in srgb,var(--err) 8%,var(--surface))", border: "1px solid color-mix(in srgb,var(--err) 20%,var(--border))", borderRadius: 5, padding: "6px 8px" }}>{err}</div>}
 
       <button type="submit" disabled={saving} style={{ ...blue, opacity: saving ? .7 : 1, cursor: saving ? "not-allowed" : "pointer" }}>
         {saving && <Spinner size={11} color="white" />}
@@ -1521,7 +1521,7 @@ function OutlineConfigPanel({ onSaved, id = "outline" }) {
       <div style={{ fontSize: 10.5, color: "var(--muted-fg)", marginTop: -4 }}>
         Settings → API → New API key
       </div>
-      {err && <div style={{ fontSize: 11.5, color: "var(--err)", background: "color-mix(in srgb,var(--err) 8%,white)", border: "1px solid color-mix(in srgb,var(--err) 20%,var(--border))", borderRadius: 5, padding: "6px 8px" }}>{err}</div>}
+      {err && <div style={{ fontSize: 11.5, color: "var(--err)", background: "color-mix(in srgb,var(--err) 8%,var(--surface))", border: "1px solid color-mix(in srgb,var(--err) 20%,var(--border))", borderRadius: 5, padding: "6px 8px" }}>{err}</div>}
       <button type="submit" disabled={saving}
         style={{ height: 30, padding: "0 14px", background: "#27272a", color: "white", border: 0, borderRadius: 5, fontSize: 12, fontWeight: 600, cursor: saving ? "not-allowed" : "pointer", fontFamily: "inherit", display: "flex", alignItems: "center", gap: 6, opacity: saving ? .7 : 1, alignSelf: "flex-start" }}>
         {saving && <Spinner size={11} color="white" />}
@@ -1586,7 +1586,7 @@ function UcsmConfigPanel({ onSaved }) {
         <window.SchemaFields schema={schema} values={values} connectorId="ucsm"
           onChange={(key, v) => setValues(prev => ({ ...prev, [key]: v }))} />
       )}
-      {err && <div style={{ fontSize: 11.5, color: "var(--err)", background: "color-mix(in srgb,var(--err) 8%,white)", border: "1px solid color-mix(in srgb,var(--err) 20%,var(--border))", borderRadius: 5, padding: "6px 8px" }}>{err}</div>}
+      {err && <div style={{ fontSize: 11.5, color: "var(--err)", background: "color-mix(in srgb,var(--err) 8%,var(--surface))", border: "1px solid color-mix(in srgb,var(--err) 20%,var(--border))", borderRadius: 5, padding: "6px 8px" }}>{err}</div>}
       <button type="submit" disabled={saving}
         style={{ height: 30, padding: "0 14px", background: "#049fd9", color: "white", border: 0, borderRadius: 5, fontSize: 12, fontWeight: 600, cursor: saving ? "not-allowed" : "pointer", fontFamily: "inherit", display: "flex", alignItems: "center", gap: 6, opacity: saving ? .7 : 1, alignSelf: "flex-start" }}>
         {saving && <Spinner size={11} color="white" />}
@@ -1718,7 +1718,7 @@ function ConnectorCard({ conn, liveStatus, account, onSelect, onPulse, busy }) {
         ) : null}
         <span style={{ color: "var(--muted-fg)" }}>{t("connectors.card.lastSync")}</span>
         <span style={{ fontFamily: "var(--font-mono)" }}>
-          {liveStatus?.lastSync ? new Date(liveStatus.lastSync).toLocaleTimeString() : <span style={{ color: "var(--muted-fg)" }}>—</span>}
+          {liveStatus?.lastSync ? new Date(liveStatus.lastSync).toLocaleTimeString(window.I18N.dateLocale()) : <span style={{ color: "var(--muted-fg)" }}>—</span>}
           {" "}<span style={{ color: "var(--muted-fg)" }}>· {conn.interval}</span>
         </span>
         {fields.items && (
@@ -1748,7 +1748,7 @@ function ConnectorCard({ conn, liveStatus, account, onSelect, onPulse, busy }) {
       {liveStatus?.lastError && !unsupported && (
         <div style={{
           fontSize: 11, lineHeight: 1.4, padding: "6px 8px", borderRadius: 5,
-          background: "color-mix(in srgb, var(--err) 8%, white)",
+          background: "color-mix(in srgb, var(--err) 8%, var(--surface))",
           color: "var(--err)", border: "1px solid color-mix(in srgb, var(--err) 25%, var(--border))",
         }}>
           <b>{t("connectors.card.lastError")}</b> {connectorErrorText(liveStatus, t)}
@@ -2411,7 +2411,7 @@ function ConnectorDetail({ conn, liveStatus, liveLog, account, onClose, onPulse,
             )}
             <span style={kk}>{t("connectors.detail.frequency")}</span>  <span style={{ fontFamily: "var(--font-mono)" }}>{conn.interval}</span>
             <span style={kk}>{t("connectors.card.lastSync")}</span>  <span style={{ fontFamily: "var(--font-mono)", color: liveStatus?.lastSync ? "var(--fg)" : "var(--muted-fg)" }}>
-              {liveStatus?.lastSync ? new Date(liveStatus.lastSync).toLocaleString() : "—"}
+              {liveStatus?.lastSync ? new Date(liveStatus.lastSync).toLocaleString(window.I18N.dateLocale()) : "—"}
             </span>
             <span style={kk}>{t("connectors.detail.latency")}</span>    <span style={{ fontFamily: "var(--font-mono)", color: liveStatus?.latency ? "var(--fg)" : "var(--muted-fg)" }}>{liveStatus?.latency || "—"}</span>
             {fields.items && (
@@ -2463,7 +2463,7 @@ function ConnectorDetail({ conn, liveStatus, liveLog, account, onClose, onPulse,
           {liveStatus?.lastError && (
             <div style={{
               fontSize: 12, lineHeight: 1.55, padding: "10px 12px", borderRadius: 6,
-              background: "color-mix(in srgb, var(--err) 8%, white)",
+              background: "color-mix(in srgb, var(--err) 8%, var(--surface))",
               color: "var(--err)", border: "1px solid color-mix(in srgb, var(--err) 25%, var(--border))",
             }}>
               <b>{t("connectors.detail.lastError")}</b><br />{connectorErrorText(liveStatus, t)}
@@ -2792,7 +2792,7 @@ function ConnectorDetail({ conn, liveStatus, liveLog, account, onClose, onPulse,
                       <span style={{ fontWeight: 600, flex: 1 }}>{dep.projectName}</span>
                       <span style={{ fontSize: 10.5, color: "var(--muted-fg)", fontFamily: "var(--font-mono)" }}>{dep.environment}</span>
                       <span style={{ fontSize: 10.5, fontFamily: "var(--font-mono)", color: statusColor, fontWeight: 600 }}>{dep.status}</span>
-                      <span style={{ fontSize: 10, color: "var(--muted-fg)", fontFamily: "var(--font-mono)" }}>{dep.createdAt ? new Date(dep.createdAt).toLocaleDateString() : "—"}</span>
+                      <span style={{ fontSize: 10, color: "var(--muted-fg)", fontFamily: "var(--font-mono)" }}>{dep.createdAt ? new Date(dep.createdAt).toLocaleDateString(window.I18N.dateLocale()) : "—"}</span>
                     </a>
                   );
                 })}
@@ -2814,7 +2814,7 @@ function ConnectorDetail({ conn, liveStatus, liveLog, account, onClose, onPulse,
                       <span style={{ fontWeight: 600, flex: 1 }}>{dep.projectName}</span>
                       <span style={{ fontSize: 10.5, color: "var(--muted-fg)", fontFamily: "var(--font-mono)" }}>{dep.environment}</span>
                       <span style={{ fontSize: 10.5, fontFamily: "var(--font-mono)", color: statusColor, fontWeight: 600 }}>{dep.status}</span>
-                      <span style={{ fontSize: 10, color: "var(--muted-fg)", fontFamily: "var(--font-mono)" }}>{dep.createdAt ? new Date(dep.createdAt).toLocaleDateString() : "—"}</span>
+                      <span style={{ fontSize: 10, color: "var(--muted-fg)", fontFamily: "var(--font-mono)" }}>{dep.createdAt ? new Date(dep.createdAt).toLocaleDateString(window.I18N.dateLocale()) : "—"}</span>
                     </a>
                   );
                 })}
@@ -3033,7 +3033,7 @@ function ConnectorDetail({ conn, liveStatus, liveLog, account, onClose, onPulse,
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6, gap: 8 }}>
                   <div style={sectionLabel}>{q ? t("connectors.detail.entriesFiltered", "", { filtered: filtered.length, total: allEntries.length }) : t("connectors.detail.entriesTotal", "", { total: allEntries.length })}</div>
                   {liveCount > 0 && (
-                    <span style={{ fontSize: 9, fontWeight: 700, letterSpacing: 0.5, padding: "2px 7px", borderRadius: 10, background: "color-mix(in srgb,var(--ok) 12%,white)", color: "var(--ok)", border: "1px solid color-mix(in srgb,var(--ok) 25%,var(--border))", textTransform: "uppercase", flexShrink: 0 }}>
+                    <span style={{ fontSize: 9, fontWeight: 700, letterSpacing: 0.5, padding: "2px 7px", borderRadius: 10, background: "color-mix(in srgb,var(--ok) 12%,var(--surface))", color: "var(--ok)", border: "1px solid color-mix(in srgb,var(--ok) 25%,var(--border))", textTransform: "uppercase", flexShrink: 0 }}>
                       {t("connectors.detail.live")}
                     </span>
                   )}
@@ -3173,7 +3173,7 @@ function DeleteConnectorConfirm({ conn, onClose, onDeleted }) {
             <Spinner size={12} /> {t("connectors.config.loading")}
           </div>
         ) : hasImpact ? (
-          <div style={{ background: "color-mix(in srgb, var(--err) 6%, white)", border: "1px solid color-mix(in srgb, var(--err) 25%, var(--border))", borderRadius: 8, padding: 12, marginBottom: 14 }}>
+          <div style={{ background: "color-mix(in srgb, var(--err) 6%, var(--surface))", border: "1px solid color-mix(in srgb, var(--err) 25%, var(--border))", borderRadius: 8, padding: 12, marginBottom: 14 }}>
             <div style={{ fontSize: 12, fontWeight: 700, color: "var(--err)", marginBottom: 8 }}>
               ⚠ {t("connectors.detail.deleteWarningIntro")}
             </div>
@@ -3198,7 +3198,7 @@ function DeleteConnectorConfirm({ conn, onClose, onDeleted }) {
           </div>
         ) : null}
 
-        {err && <div style={{ fontSize: 11.5, color: "var(--err)", background: "color-mix(in srgb,var(--err) 8%,white)", border: "1px solid color-mix(in srgb,var(--err) 20%,var(--border))", borderRadius: 5, padding: "6px 8px", marginBottom: 12 }}>{err}</div>}
+        {err && <div style={{ fontSize: 11.5, color: "var(--err)", background: "color-mix(in srgb,var(--err) 8%,var(--surface))", border: "1px solid color-mix(in srgb,var(--err) 20%,var(--border))", borderRadius: 5, padding: "6px 8px", marginBottom: 12 }}>{err}</div>}
 
         <div style={{ fontSize: 12, color: "var(--muted-fg)", marginBottom: 16 }}>
           {t("connectors.detail.deleteCannotUndo")}
@@ -3350,7 +3350,7 @@ function AnthropicCalibratePanel({ metric, onDone }) {
           <input style={inp} type="number" min="0.1" max="100" step="0.1" placeholder="28" value={weeklyPercent} onChange={e => setWeekly(e.target.value)} />
         </div>
       </div>
-      {err && <div style={{ fontSize: 11.5, color: "var(--err)", background: "color-mix(in srgb,var(--err) 8%,white)", border: "1px solid color-mix(in srgb,var(--err) 20%,var(--border))", borderRadius: 5, padding: "6px 8px" }}>{err}</div>}
+      {err && <div style={{ fontSize: 11.5, color: "var(--err)", background: "color-mix(in srgb,var(--err) 8%,var(--surface))", border: "1px solid color-mix(in srgb,var(--err) 20%,var(--border))", borderRadius: 5, padding: "6px 8px" }}>{err}</div>}
       <button type="submit" disabled={saving}
         style={{ height: 30, padding: "0 14px", background: ANTHROPIC_ACCENT, color: "white", border: 0, borderRadius: 5, fontSize: 12, fontWeight: 600, cursor: saving ? "not-allowed" : "pointer", fontFamily: "inherit", display: "flex", alignItems: "center", gap: 6, opacity: saving ? .7 : 1, alignSelf: "flex-start" }}>
         {saving && <Spinner size={11} color="white" />}
@@ -3425,7 +3425,7 @@ function AnthropicConfigPanel({ onSaved }) {
         {t("connectors.anthropic.localPathPart1")} <b>{t("connectors.detail.thisMachine")}</b>{t("connectors.anthropic.localPathPart2")}
         {" "}<b>API keys</b> {t("connectors.anthropic.localPathPart3")}
       </div>
-      {err && <div style={{ fontSize: 11.5, color: "var(--err)", background: "color-mix(in srgb,var(--err) 8%,white)", border: "1px solid color-mix(in srgb,var(--err) 20%,var(--border))", borderRadius: 5, padding: "6px 8px" }}>{err}</div>}
+      {err && <div style={{ fontSize: 11.5, color: "var(--err)", background: "color-mix(in srgb,var(--err) 8%,var(--surface))", border: "1px solid color-mix(in srgb,var(--err) 20%,var(--border))", borderRadius: 5, padding: "6px 8px" }}>{err}</div>}
       <button type="submit" disabled={saving}
         style={{ height: 30, padding: "0 14px", background: ANTHROPIC_ACCENT, color: "white", border: 0, borderRadius: 5, fontSize: 12, fontWeight: 600, cursor: saving ? "not-allowed" : "pointer", fontFamily: "inherit", display: "flex", alignItems: "center", gap: 6, opacity: saving ? .7 : 1, alignSelf: "flex-start" }}>
         {saving && <Spinner size={11} color="white" />}
@@ -3508,7 +3508,7 @@ function GenericConnectorConfigPanel({ connector, onSaved }) {
   return (
     <form onSubmit={handleSave} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       {schema && <window.SchemaFields schema={schema} values={values} connectorId={connector.id} onChange={(key, value) => setValues((current) => ({ ...current, [key]: value }))} />}
-      {err && <div style={{ fontSize: 11.5, color: "var(--err)", background: "color-mix(in srgb,var(--err) 8%,white)", border: "1px solid color-mix(in srgb,var(--err) 20%,var(--border))", borderRadius: 5, padding: "6px 8px" }}>{err}</div>}
+      {err && <div style={{ fontSize: 11.5, color: "var(--err)", background: "color-mix(in srgb,var(--err) 8%,var(--surface))", border: "1px solid color-mix(in srgb,var(--err) 20%,var(--border))", borderRadius: 5, padding: "6px 8px" }}>{err}</div>}
       {schema && <button type="submit" disabled={saving} style={{ ...primaryBtn, opacity: saving ? .7 : 1, alignSelf: "flex-start" }}>{saving && <Spinner size={11} color="white" />}{saving ? t("connectors.saving") : t("connectors.config.saveConfig")}</button>}
     </form>
   );

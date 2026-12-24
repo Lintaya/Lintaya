@@ -158,7 +158,7 @@ function jobs(pipeline) {
 }
 const trace = job => [`$ npm run ${job.name}`, L("Preparando el entorno…", "Preparing the environment…"),
   job.status === "failed" ? L("Error: 1 prueba no pasó (reintento con espera)", "Error: 1 test failed (retry with backoff)")
-    : job.status === "running" ? L("Ejecutando 214 pruebas…", "Running 214 tests…") : L("214 pruebas: passed", "214 tests passed")];
+    : job.status === "running" ? L("Ejecutando 214 pruebas…", "Running 214 tests…") : L("214 pruebas correctas", "214 tests passed")];
 
 // ── Containers ───────────────────────────────────────────────────────────────
 function containers() {

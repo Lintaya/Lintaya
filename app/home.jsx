@@ -140,7 +140,7 @@ function IssueDetailModal({ issue, onClose, connectionId = "plane" }) {
         {/* Body */}
         <div style={{ padding: "16px 18px", overflow: "auto", flex: 1 }}>
           {loading && <div style={{ padding: 24, textAlign: "center", color: "var(--muted-fg)", fontSize: 13 }}>{t("connectors.loading")}</div>}
-          {err && <div style={{ padding: 14, color: "var(--err)", fontSize: 13, background: "color-mix(in srgb,var(--err) 8%,white)", borderRadius: 6 }}>{err}</div>}
+          {err && <div style={{ padding: 14, color: "var(--err)", fontSize: 13, background: "color-mix(in srgb,var(--err) 8%,var(--surface))", borderRadius: 6 }}>{err}</div>}
           {data && !loading && (
             <div style={{ display: "flex", flexDirection: "column", gap: 0 }}>
               {/* Meta fields */}
@@ -150,8 +150,8 @@ function IssueDetailModal({ issue, onClose, connectionId = "plane" }) {
               <Row label={t("home.issue.id")}       value={issue.identifier} mono />
               {data.start_date  && <Row label={t("home.issue.startDate")}  value={new Date(data.start_date + "T00:00:00").toLocaleDateString(window.I18N.dateLocale(), { year:"numeric", month:"long", day:"numeric" })} />}
               {data.target_date && <Row label={t("home.issue.targetDate")} value={new Date(data.target_date + "T00:00:00").toLocaleDateString(window.I18N.dateLocale(), { year:"numeric", month:"long", day:"numeric" })} />}
-              {data.created_at  && <Row label={t("home.issue.created")}  value={new Date(data.created_at).toLocaleString()} mono />}
-              {data.updated_at  && <Row label={t("home.issue.updated")}  value={new Date(data.updated_at).toLocaleString()} mono />}
+              {data.created_at  && <Row label={t("home.issue.created")}  value={new Date(data.created_at).toLocaleString(window.I18N.dateLocale())} mono />}
+              {data.updated_at  && <Row label={t("home.issue.updated")}  value={new Date(data.updated_at).toLocaleString(window.I18N.dateLocale())} mono />}
 
               {/* Description */}
               <div style={{ marginTop: 16 }}>
@@ -269,7 +269,7 @@ function MermaidDiagram({ code }) {
   }, [code]);
 
   if (error) return (
-    <div style={{ fontSize: 11.5, color: "var(--err)", background: "color-mix(in srgb,var(--err) 8%,white)", borderRadius: 6, padding: "8px 10px", margin: "8px 0" }}>
+    <div style={{ fontSize: 11.5, color: "var(--err)", background: "color-mix(in srgb,var(--err) 8%,var(--surface))", borderRadius: 6, padding: "8px 10px", margin: "8px 0" }}>
       ⚠ {error}
     </div>
   );
@@ -327,7 +327,7 @@ function DocumentDetailModal({ doc, baseUrl, onClose }) {
             <div style={{ fontSize: 14.5, fontWeight: 600, lineHeight: 1.35 }}>{data?.title || doc.title}</div>
             <div style={{ fontSize: 11, color: "var(--muted-fg)", fontFamily: "var(--font-mono)", marginTop: 4 }}>
               {(data?.updatedBy || doc.updatedBy) ? `${data?.updatedBy || doc.updatedBy} · ` : ""}
-              {(data?.updatedAt || doc.updatedAt) ? new Date(data?.updatedAt || doc.updatedAt).toLocaleString() : ""}
+              {(data?.updatedAt || doc.updatedAt) ? new Date(data?.updatedAt || doc.updatedAt).toLocaleString(window.I18N.dateLocale()) : ""}
             </div>
           </div>
           <button onClick={onClose} style={{ background: "none", border: 0, cursor: "pointer", fontSize: 20, color: "var(--muted-fg)", lineHeight: 1, flexShrink: 0, padding: 2 }}>×</button>
@@ -336,7 +336,7 @@ function DocumentDetailModal({ doc, baseUrl, onClose }) {
         {/* Body */}
         <div style={{ padding: "16px 18px", overflow: "auto", flex: 1 }}>
           {loading && <div style={{ padding: 24, textAlign: "center", color: "var(--muted-fg)", fontSize: 13 }}>{t("connectors.loading")}</div>}
-          {err && <div style={{ padding: 14, color: "var(--err)", fontSize: 13, background: "color-mix(in srgb,var(--err) 8%,white)", borderRadius: 6 }}>{err}</div>}
+          {err && <div style={{ padding: 14, color: "var(--err)", fontSize: 13, background: "color-mix(in srgb,var(--err) 8%,var(--surface))", borderRadius: 6 }}>{err}</div>}
           {data && !loading && (
             data.text ? (
               <div style={{ fontSize: 13, lineHeight: 1.7, color: "var(--fg)", fontFamily: "var(--font-mono)" }}>
@@ -982,7 +982,7 @@ function HomeView({ onNavigate, liveVMs, liveHosts, liveMeta }) {
     const diff = Date.now() - new Date(syncedAt).getTime();
     if (diff < 60000) return t("home.sync.secondsAgo", "", { s: Math.round(diff/1000) });
     if (diff < 3600000) return t("home.sync.minutesAgo", "", { m: Math.round(diff/60000) });
-    return t("home.sync.at", "", { time: new Date(syncedAt).toLocaleTimeString() });
+    return t("home.sync.at", "", { time: new Date(syncedAt).toLocaleTimeString(window.I18N.dateLocale()) });
   })() : null;
 
   return (
@@ -1109,7 +1109,7 @@ function HomeView({ onNavigate, liveVMs, liveHosts, liveMeta }) {
                     <div key={vm.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", borderBottom: "1px solid var(--border)" }}>
                       <span style={{ width: 7, height: 7, borderRadius: 999, background: vm.status === "offline" ? "var(--err)" : "var(--warn)" }} />
                       <span style={{ fontFamily: "var(--font-mono)", fontSize: 12.5, fontWeight: 600, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{vm.name}</span>
-                      <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: 0.4, padding: "2px 6px", borderRadius: 3, background: vm.status === "offline" ? "color-mix(in srgb, var(--err) 14%, white)" : "color-mix(in srgb, var(--warn) 16%, white)", color: vm.status === "offline" ? "var(--err)" : "#9a6f00" }}>{vm.status === "offline" ? t("home.alerts.down") : t("home.alerts.warn")}</span>
+                      <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: 0.4, padding: "2px 6px", borderRadius: 3, background: vm.status === "offline" ? "color-mix(in srgb, var(--err) 14%, var(--surface))" : "color-mix(in srgb, var(--warn) 16%, white)", color: vm.status === "offline" ? "var(--err)" : "#9a6f00" }}>{vm.status === "offline" ? t("home.alerts.down") : t("home.alerts.warn")}</span>
                       <span style={{ fontSize: 11.5, color: "var(--muted-fg)", fontFamily: "var(--font-mono)" }}>{vm.ip}</span>
                     </div>
                   ))}

@@ -21,9 +21,9 @@ function StatusDot({ status, size = 8 }) {
 
 function EnvBadge({ env }) {
   const map = {
-    prod: { bg: "color-mix(in srgb, var(--err) 12%, white)",    fg: "var(--err)",    label: "PROD" },
+    prod: { bg: "color-mix(in srgb, var(--err) 12%, var(--surface))",    fg: "var(--err)",    label: "PROD" },
     qa:   { bg: "color-mix(in srgb, var(--warn) 14%, white)",   fg: "#9a6f00",       label: "QA" },
-    dev:  { bg: "color-mix(in srgb, var(--accent) 12%, white)", fg: "var(--accent)", label: "DEV" },
+    dev:  { bg: "color-mix(in srgb, var(--accent) 12%, var(--surface))", fg: "var(--accent)", label: "DEV" },
   };
   const s = map[env] || map.dev;
   return (
@@ -692,10 +692,10 @@ function VMVaultPickerModal({ vm, currentVaultItemId, vaultItems, onPick, onClos
             <div key={item.id} onClick={() => onPick(item.id)} style={{
               padding:"9px 14px",cursor:"pointer",display:"flex",alignItems:"center",gap:10,
               borderBottom:"1px solid var(--border)",
-              background:item.id===currentVaultItemId?"color-mix(in srgb, var(--accent) 8%, white)":"white",
+              background:item.id===currentVaultItemId?"color-mix(in srgb, var(--accent) 8%, var(--surface))":"white",
             }}
             onMouseEnter={e => { if (item.id!==currentVaultItemId) e.currentTarget.style.background="var(--muted)"; }}
-            onMouseLeave={e => { e.currentTarget.style.background=item.id===currentVaultItemId?"color-mix(in srgb, var(--accent) 8%, white)":"white"; }}>
+            onMouseLeave={e => { e.currentTarget.style.background=item.id===currentVaultItemId?"color-mix(in srgb, var(--accent) 8%, var(--surface))":"white"; }}>
               <div style={{ flex:1,minWidth:0 }}>
                 <div style={{ fontWeight:500,fontSize:13,display:"flex",alignItems:"center",gap:6 }}>
                   {item.service}
@@ -728,14 +728,14 @@ function SourceBanner({ meta, source, onSwitch, onRefresh, refreshing }) {
         const diff = Date.now() - new Date(latest.syncedAt).getTime();
         if (diff < 60000) return `${Math.round(diff/1000)}s ago`;
         if (diff < 3600000) return `${Math.round(diff/60000)} min ago`;
-        return new Date(latest.syncedAt).toLocaleTimeString();
+        return new Date(latest.syncedAt).toLocaleTimeString(window.I18N.dateLocale());
       })()
     : "—";
 
   return (
     <div style={{
       display:"flex", alignItems:"center", gap:8, padding:"6px 12px",
-      background:"color-mix(in srgb, var(--ok) 8%, white)",
+      background:"color-mix(in srgb, var(--ok) 8%, var(--surface))",
       border:"1px solid color-mix(in srgb, var(--ok) 20%, var(--border))",
       borderRadius:7, fontSize:12, marginBottom:12, flexWrap:"wrap",
     }}>
@@ -1559,7 +1559,7 @@ function VMDetail({ vm, onClose, vaultItem, vaultItems, onSSH, onLinkVault, onSa
                 <button onClick={collectContainers} disabled={collectingC} style={{ ...btnStyle, height:24 }}>{collectingC ? window.I18N.t("ui.vms.querying", "Fetching… (~10-20s)") : window.I18N.t("ui.vms.queryNow", "Fetch now")}</button>
               </div>
               {cErr && (
-                <div style={{ fontSize:11,lineHeight:1.4,padding:"6px 8px",borderRadius:5,background:"color-mix(in srgb,var(--err) 8%,white)",border:"1px solid color-mix(in srgb,var(--err) 22%,var(--border))",color:"var(--err)" }}>
+                <div style={{ fontSize:11,lineHeight:1.4,padding:"6px 8px",borderRadius:5,background:"color-mix(in srgb,var(--err) 8%,var(--surface))",border:"1px solid color-mix(in srgb,var(--err) 22%,var(--border))",color:"var(--err)" }}>
                   ⚠️ {cErr}
                 </div>
               )}
@@ -1604,7 +1604,7 @@ function VMDetail({ vm, onClose, vaultItem, vaultItems, onSSH, onLinkVault, onSa
               {netDetail.nics.map((nic, i) => (
                 <div key={i} style={{ display:"grid", gridTemplateColumns:"max-content 1fr max-content", gap:"3px 10px",
                   fontSize:11.5, padding:"7px 10px", borderRadius:6,
-                  background: nic.connected ? "color-mix(in srgb,var(--ok) 6%,white)" : "var(--muted)",
+                  background: nic.connected ? "color-mix(in srgb,var(--ok) 6%,var(--surface))" : "var(--muted)",
                   border:"1px solid var(--border)" }}>
                   <span style={{ color:"var(--muted-fg)", fontSize:10, gridRow:"1/3", display:"flex", alignItems:"center" }}>
                     {nic.connected ? "🟢" : "⚫"}
@@ -1649,7 +1649,7 @@ function VMDetail({ vm, onClose, vaultItem, vaultItems, onSSH, onLinkVault, onSa
             <div style={sectionTitle}>{vt("vms.vaultCredential", "Vault credential")}</div>
             {vaultItem ? (
               <div style={{ border:"1px solid var(--border)",borderRadius:6,overflow:"hidden" }}>
-                <div style={{ display:"grid",gridTemplateColumns:"max-content 1fr",gap:"5px 10px",fontSize:12,padding:"10px 12px",background:"color-mix(in srgb, var(--ok) 6%, white)" }}>
+                <div style={{ display:"grid",gridTemplateColumns:"max-content 1fr",gap:"5px 10px",fontSize:12,padding:"10px 12px",background:"color-mix(in srgb, var(--ok) 6%, var(--surface))" }}>
                   <span style={kk}>Service</span><span style={{ fontWeight:500 }}>{vaultItem.service}</span>
                   <span style={kk}>User</span>
                   <VaultSshUserField
@@ -2050,7 +2050,7 @@ function VMsBrowser({ tweaks, onOpenSSH: externalOpenSSH, sshSessions: externalS
       {/* Offline mode banner — still showing last real data */}
       {isOffline && (
         <div style={{ display:"flex",alignItems:"center",gap:8,padding:"6px 12px",
-          background:"color-mix(in srgb, var(--muted-fg) 6%, white)",
+          background:"color-mix(in srgb, var(--muted-fg) 6%, var(--surface))",
           border:"1px solid var(--border)", borderRadius:7, fontSize:12, marginBottom:12 }}>
           <span style={{ width:7,height:7,borderRadius:999,background:"var(--muted-fg)",flexShrink:0 }} />
           <span style={{ fontWeight:600,color:"var(--muted-fg)" }}>{vt("vms.offlineMode", "Offline mode")}</span>
@@ -2065,7 +2065,7 @@ function VMsBrowser({ tweaks, onOpenSSH: externalOpenSSH, sshSessions: externalS
       {/* No data at all — vCenter never synced */}
       {!isLive && !isOffline && liveVMs?.length === 0 && (
         <div style={{ display:"flex",alignItems:"center",gap:8,padding:"6px 12px",
-          background:"color-mix(in srgb, var(--warn) 8%, white)",
+          background:"color-mix(in srgb, var(--warn) 8%, var(--surface))",
           border:"1px solid color-mix(in srgb, var(--warn) 20%, var(--border))",
           borderRadius:7,fontSize:12,marginBottom:12 }}>
           <span style={{ color:"var(--warn)" }}>⚠</span>
@@ -2164,7 +2164,7 @@ function VMsBrowser({ tweaks, onOpenSSH: externalOpenSSH, sshSessions: externalS
             title="Pull fresh data from vCenter (full sync)"
             style={{ flexShrink:0, height:32, padding:"0 12px",
               border:"1px solid var(--accent)", borderRadius:6,
-              background: syncing ? "color-mix(in srgb,var(--accent) 10%,white)" : "white",
+              background: syncing ? "color-mix(in srgb,var(--accent) 10%,var(--surface))" : "white",
               color:"var(--accent)", fontSize:12, fontWeight:600,
               fontFamily:"inherit", cursor: syncing ? "wait" : "pointer",
               display:"inline-flex", alignItems:"center", gap:5 }}>
@@ -2391,7 +2391,7 @@ function HostsBrowser({ onNavigate }) {
       )}
       {isOffline && (
         <div style={{ display:"flex",alignItems:"center",gap:8,padding:"6px 12px",
-          background:"color-mix(in srgb, var(--muted-fg) 6%, white)",
+          background:"color-mix(in srgb, var(--muted-fg) 6%, var(--surface))",
           border:"1px solid var(--border)", borderRadius:7, fontSize:12, marginBottom:12 }}>
           <span style={{ width:7,height:7,borderRadius:999,background:"var(--muted-fg)",flexShrink:0 }} />
           <span style={{ fontWeight:600,color:"var(--muted-fg)" }}>{vt("vms.offlineMode", "Offline mode")}</span>
@@ -2405,7 +2405,7 @@ function HostsBrowser({ onNavigate }) {
       )}
       {!isLive && !isOffline && liveHosts?.length === 0 && (
         <div style={{ display:"flex",alignItems:"center",gap:8,padding:"6px 12px",
-          background:"color-mix(in srgb, var(--warn) 8%, white)",
+          background:"color-mix(in srgb, var(--warn) 8%, var(--surface))",
           border:"1px solid color-mix(in srgb, var(--warn) 20%, var(--border))",
           borderRadius:7,fontSize:12,marginBottom:12 }}>
           <span style={{ color:"var(--warn)" }}>⚠</span>
@@ -2433,7 +2433,7 @@ function HostsBrowser({ onNavigate }) {
                 title={isSin ? window.I18N.t("ui.vms.standaloneHelp", "Standalone or disconnected hosts (not in a cluster) — click to filter") : window.I18N.t("ui.vms.filter", "Filter by {0}", { 0: c.name })}
                 style={{ display:"flex",flexDirection:"column",gap:2,padding:"8px 12px",borderRadius:8,minWidth:118,
                   border:`1px solid ${active ? "var(--accent)" : "var(--border)"}`,
-                  background: active ? "color-mix(in srgb,var(--accent) 8%,white)" : (isSin ? "var(--muted)" : "white"),
+                  background: active ? "color-mix(in srgb,var(--accent) 8%,var(--surface))" : (isSin ? "var(--muted)" : "white"),
                   cursor: "pointer" }}>
                 <span style={{ fontFamily:"var(--font-mono)",fontWeight:700,fontSize:12,color:isSin?"var(--muted-fg)":"var(--fg)" }}>{c.name}</span>
                 <span style={{ fontSize:11,color:"var(--muted-fg)" }}>
@@ -2707,7 +2707,7 @@ function HostDetail({ host, isLive, onClose, monitoringEnabled = true, onToggleM
               style={{ width:"100%",display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,
                 padding:"10px 12px",borderRadius:7,cursor:"pointer",fontFamily:"inherit",fontSize:12.5,fontWeight:600,
                 border:`1px solid ${monitoringEnabled ? "color-mix(in srgb,var(--ok) 30%,var(--border))" : "var(--border)"}`,
-                background: monitoringEnabled ? "color-mix(in srgb,var(--ok) 7%,white)" : "var(--muted)",
+                background: monitoringEnabled ? "color-mix(in srgb,var(--ok) 7%,var(--surface))" : "var(--muted)",
                 color: monitoringEnabled ? "var(--ok)" : "var(--muted-fg)" }}>
               <span>{monitoringEnabled ? "🟢 Habilitado" : "⚪ Deshabilitado"}</span>
               <span style={{ fontSize:11,fontWeight:500 }}>{monitoringEnabled ? window.I18N.t("ui.vms.disable", "Click to disable") : window.I18N.t("ui.vms.enableClick", "Click to enable")}</span>
@@ -2815,9 +2815,9 @@ function IPReferenceView() {
   );
 
   const rowStyle = (r) => ({
-    background: r.type === "network" ? "color-mix(in srgb,var(--accent) 8%,white)"
-              : r.type === "gateway" ? "color-mix(in srgb,var(--ok) 8%,white)"
-              : r.warn                ? "color-mix(in srgb,var(--err) 6%,white)"
+    background: r.type === "network" ? "color-mix(in srgb,var(--accent) 8%,var(--surface))"
+              : r.type === "gateway" ? "color-mix(in srgb,var(--ok) 8%,var(--surface))"
+              : r.warn                ? "color-mix(in srgb,var(--err) 6%,var(--surface))"
               : devMap[r.ip]          ? "#e8f0fe"   // light blue — IP is a registered Device
               : "white",
     borderTop: "1px solid var(--border)",
@@ -2879,8 +2879,8 @@ function IPReferenceView() {
                         fontSize:10, fontWeight:500, fontStyle:"normal",
                         padding:"1px 5px", borderRadius:3, fontFamily:"var(--font-mono)",
                         background: vcMap[r.ip].power === "POWERED_ON"
-                          ? "color-mix(in srgb,var(--ok) 14%,white)"
-                          : "color-mix(in srgb,var(--muted-fg) 10%,white)",
+                          ? "color-mix(in srgb,var(--ok) 14%,var(--surface))"
+                          : "color-mix(in srgb,var(--muted-fg) 10%,var(--surface))",
                         color: vcMap[r.ip].power === "POWERED_ON" ? "var(--ok)" : "var(--muted-fg)",
                         border: "1px solid var(--border)", cursor:"default",
                       }}>
@@ -2961,7 +2961,7 @@ function IPReferenceView() {
                   transition:"transform .2s", display:"inline-block",
                   transform: opened ? "rotate(90deg)" : "rotate(0deg)" }}>▶</span>
                 <span style={{ fontSize:11, fontWeight:700, padding:"2px 8px", borderRadius:4,
-                  background: isEmpty ? "var(--muted)" : "color-mix(in srgb,var(--accent) 12%,white)",
+                  background: isEmpty ? "var(--muted)" : "color-mix(in srgb,var(--accent) 12%,var(--surface))",
                   color: isEmpty ? "var(--muted-fg)" : "var(--accent)",
                   fontFamily:"var(--font-mono)", letterSpacing:0.4 }}>{vlan.label}</span>
                 {vlan.name && <span style={{ fontSize:13, fontWeight:600, color:"var(--fg)" }}>{vlan.name}</span>}
@@ -3368,7 +3368,7 @@ function FilterChip({ label, value, options, onChange }) {
       {translatedLabel ? vt(translatedLabel, label) : label}:
       <select value={value} onChange={e => onChange(e.target.value)}
         style={{ height:32,padding:"0 26px 0 8px",border:"1px solid var(--border)",
-          borderRadius:6,fontSize:12,fontFamily:"inherit",background:"white",color:"var(--fg)",cursor:"pointer",
+          borderRadius:6,fontSize:12,fontFamily:"inherit",backgroundColor: "var(--surface)",color:"var(--fg)",cursor:"pointer",
           appearance:"none",
           backgroundImage:"url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%2378716c' stroke-width='2'><polyline points='6 9 12 15 18 9'/></svg>\")",
           backgroundRepeat:"no-repeat",backgroundPosition:"right 8px center" }}>

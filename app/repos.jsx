@@ -13,15 +13,15 @@ const PROVIDER_LABELS = { gitlab: "GitLab", github: "GitHub", bitbucket: "Bitbuc
 let reposMermaidInitDone = false;
 
 const PIPELINE_META = {
-  success:  { label: "Passed",   color: "var(--ok)",      icon: "✓" },
-  failed:   { label: "Failed",   color: "var(--err)",     icon: "✕" },
-  running:  { label: "Running",  color: "var(--accent)",  icon: "◐" },
-  pending:  { label: "Pending",  color: "var(--warn)",    icon: "◔" },
-  created:  { label: "Pending",  color: "var(--warn)",    icon: "◔" },
-  canceled: { label: "Canceled", color: "var(--muted-fg)",icon: "⊘" },
-  skipped:  { label: "Skipped",  color: "var(--muted-fg)",icon: "⊘" },
-  manual:   { label: "Manual",   color: "var(--muted-fg)",icon: "▶" },
-  none:     { label: "No runs",  color: "var(--muted-fg)",icon: "–" },
+  success:  { get label() { return rt("ui.repos.statusPassed", "Passed"); }, color: "var(--ok)",      icon: "✓" },
+  failed:   { get label() { return rt("ui.repos.statusFailed", "Failed"); }, color: "var(--err)",     icon: "✕" },
+  running:  { get label() { return rt("repos.running", "Running"); }, color: "var(--accent)",  icon: "◐" },
+  pending:  { get label() { return rt("ui.repos.statusPending", "Pending"); }, color: "var(--warn)",    icon: "◔" },
+  created:  { get label() { return rt("ui.repos.statusPending", "Pending"); }, color: "var(--warn)",    icon: "◔" },
+  canceled: { get label() { return rt("ui.repos.statusCanceled", "Canceled"); }, color: "var(--muted-fg)",icon: "⊘" },
+  skipped:  { get label() { return rt("ui.repos.statusSkipped", "Skipped"); }, color: "var(--muted-fg)",icon: "⊘" },
+  manual:   { get label() { return rt("ui.repos.statusManual", "Manual"); }, color: "var(--muted-fg)",icon: "▶" },
+  none:     { get label() { return rt("repos.noRuns", "No runs"); }, color: "var(--muted-fg)",icon: "–" },
 };
 
 // Colors for common languages reported by GitLab's /languages endpoint. Anything
@@ -107,12 +107,12 @@ function PipelineBadge({ status }) {
 function VisibilityBadge({ visibility }) {
   if (!visibility) return null;
   const meta = visibility === "public"
-    ? { icon: "🌐", label: "Public", color: "var(--muted-fg)", bg: "rgba(120, 113, 108, 0.10)" }
+    ? { icon: "🌐", label: rt("ui.repos.visPublic", "Public"), color: "var(--muted-fg)", bg: "rgba(120, 113, 108, 0.10)" }
     : visibility === "internal"
-      ? { icon: "🔗", label: "Internal", color: "#a16207", bg: "rgba(217, 119, 6, 0.10)" }
-      : { icon: "🔒", label: "Private", color: "var(--accent)", bg: "color-mix(in srgb, var(--accent) 10%, white)" };
+      ? { icon: "🔗", label: rt("ui.repos.visInternal", "Internal"), color: "#a16207", bg: "rgba(217, 119, 6, 0.10)" }
+      : { icon: "🔒", label: rt("ui.repos.visPrivate", "Private"), color: "var(--accent)", bg: "color-mix(in srgb, var(--accent) 10%, var(--surface))" };
   return (
-    <span title={`Visibilidad: ${meta.label}`} style={{
+    <span title={rt("ui.repos.visibility", "Visibility: {0}", { 0: meta.label })} style={{
       display: "inline-flex", alignItems: "center", gap: 4,
       fontSize: 10, fontWeight: 700, letterSpacing: 0.4, textTransform: "uppercase",
       padding: "2px 7px", borderRadius: 4,
@@ -230,7 +230,7 @@ function CloneBadge({ clone }) {
       padding: "2px 7px", borderRadius: 4,
       background: "rgba(22, 163, 74, 0.10)", color: "var(--ok)", fontFamily: "var(--font-mono)",
     }}>
-      ⌁ Local
+      ⌁ {rt("repos.local", "Local")}
     </span>
   );
 }
@@ -256,7 +256,7 @@ function BranchBadge({ clone }) {
 function TagBadge({ tag }) {
   if (!tag?.name) return null;
   return (
-    <span title={tag.when ? `Release ${tag.name} · ${timeAgo(tag.when)}` : `Release ${tag.name}`} style={{
+    <span title={tag.when ? `Release ${tag.name} · ${repoTimeAgo(tag.when)}` : `Release ${tag.name}`} style={{
       display: "inline-flex", alignItems: "center", gap: 4,
       fontSize: 10, fontWeight: 700, letterSpacing: 0.4, textTransform: "uppercase",
       padding: "2px 7px", borderRadius: 4,
@@ -273,13 +273,14 @@ const miniBtn = {
   borderRadius: 5, fontSize: 10.5, fontWeight: 600, color: "var(--accent)", cursor: "pointer", fontFamily: "inherit",
 };
 
-function timeAgo(dateStr) {
+// Its own name: every app/*.jsx shares one scope, and containers.jsx has a timeAgo.
+function repoTimeAgo(dateStr) {
   if (!dateStr) return "—";
   const diff = Date.now() - new Date(dateStr).getTime();
-  if (diff < 60000) return "just now";
-  if (diff < 3600000) return `${Math.round(diff / 60000)}m ago`;
-  if (diff < 86400000) return `${Math.round(diff / 3600000)}h ago`;
-  return `${Math.round(diff / 86400000)}d ago`;
+  if (diff < 60000) return rt("agents.justNow", "just now");
+  if (diff < 3600000) return rt("ui.timeAgo", "{value} ago", { value: Math.round(diff / 60000) + " min" });
+  if (diff < 86400000) return rt("ui.timeAgo", "{value} ago", { value: Math.round(diff / 3600000) + " h" });
+  return rt("ui.timeAgo", "{value} ago", { value: Math.round(diff / 86400000) + " d" });
 }
 
 function formatDuration(seconds) {
@@ -332,8 +333,8 @@ function EnvBadge({ clone }) {
   const status = clone?.envStatus;
   if (!status) return null;
   const colors = {
-    ready: ["rgba(22, 163, 74, 0.10)", "var(--ok)", "READY"],
-    preparing: ["rgba(8, 145, 178, 0.10)", "#0891b2", "PREPARING"],
+    ready: ["rgba(22, 163, 74, 0.10)", "var(--ok)", rt("ui.repos.envReady", "READY")],
+    preparing: ["rgba(8, 145, 178, 0.10)", "#0891b2", rt("ui.repos.envPreparing", "PREPARING")],
     error: ["rgba(220, 38, 38, 0.10)", "var(--err)", "ERROR"],
   };
   const [background, color, label] = colors[status] || colors.ready;
@@ -415,7 +416,7 @@ function LinkExistingModal({ repo, onClose, onLinked }) {
         method: "POST", body: { path: pathValue.trim(), force },
       });
       onLinked(r);
-      toast(`Repo vinculado a ${r.path}`, "ok");
+      toast(rt("ui.repos.linkedTo", "Repo linked to {0}", { 0: r.path }), "ok");
       onClose();
     } catch (e) {
       if (e.status === 409) {
@@ -447,14 +448,14 @@ function LinkExistingModal({ repo, onClose, onLinked }) {
           <div style={{ display: "flex", gap: 6 }}>
             <input ref={inputRef} value={pathValue} onChange={e => { setPathValue(e.target.value); setMismatch(null); }}
               onKeyDown={e => e.key === "Enter" && attempt(false)}
-              placeholder="C:\Users\...\carpeta-del-repo"
+              placeholder={rt("ui.repos.folderExample", "C:\\Users\\...\\repo-folder")}
               style={{ flex: 1, minWidth: 0, height: 32, padding: "0 10px", border: "1px solid var(--border)", borderRadius: 6, fontSize: 12.5, fontFamily: "var(--font-mono)", boxSizing: "border-box" }} />
             <button onClick={pickFolder} disabled={picking} title={window.I18N.t("ui.repos.browse", "Choose a folder with Windows Explorer")} style={{
               ...miniBtn, height: 32, flexShrink: 0, opacity: picking ? .6 : 1, cursor: picking ? "wait" : "pointer",
-            }}>{picking ? "…" : "📁 Elegir"}</button>
+            }}>{picking ? "…" : rt("ui.repos.choose", "📁 Choose")}</button>
           </div>
           {mismatch && (
-            <div style={{ fontSize: 11.5, color: "var(--err)", background: "color-mix(in srgb,var(--err) 8%,white)", border: "1px solid color-mix(in srgb,var(--err) 20%,var(--border))", borderRadius: 6, padding: "8px 10px", lineHeight: 1.5 }}>
+            <div style={{ fontSize: 11.5, color: "var(--err)", background: "color-mix(in srgb,var(--err) 8%,var(--surface))", border: "1px solid color-mix(in srgb,var(--err) 20%,var(--border))", borderRadius: 6, padding: "8px 10px", lineHeight: 1.5 }}>
               {mismatch}
             </div>
           )}
@@ -576,7 +577,7 @@ function RepoCard({ repo, providerLabel, onSelect, onClone, onLinkExisting, clon
               display: "inline-flex", alignItems: "center", gap: 4, fontSize: 10, fontWeight: 700,
               letterSpacing: 0.4, textTransform: "uppercase", padding: "2px 7px", borderRadius: 4,
               background: "rgba(217, 119, 6, 0.12)", color: "#d97706", fontFamily: "var(--font-mono)",
-            }}>📌 Pinned</span>
+            }}>{rt("ui.repos.pinned", "📌 Pinned")}</span>
           )}
           <VisibilityBadge visibility={repo.visibility} />
           <StarsBadge repo={repo} />
@@ -604,7 +605,7 @@ function RepoCard({ repo, providerLabel, onSelect, onClone, onLinkExisting, clon
         <div style={{ fontSize: 11, color: "var(--muted-fg)", display: "flex", gap: 5, alignItems: "center", paddingTop: 6, borderTop: "1px dashed var(--border)" }}>
           <span style={{ fontFamily: "var(--font-mono)", color: "var(--fg)" }}>{repo.lastCommit.sha}</span>
           <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1 }}>{repo.lastCommit.message}</span>
-          <span style={{ flexShrink: 0 }}>{timeAgo(repo.lastCommit.when)}</span>
+          <span style={{ flexShrink: 0 }}>{repoTimeAgo(repo.lastCommit.when)}</span>
         </div>
       )}
 
@@ -638,11 +639,11 @@ function RepoCard({ repo, providerLabel, onSelect, onClone, onLinkExisting, clon
               e.stopPropagation();
               await onPlayNetworkTools(repo, isRunning);
             }}
-          >{isRunning ? "↗ Open" : "▶ Play"}</button>
+          >{isRunning ? rt("ui.repos.open", "↗ Open") : rt("ui.repos.play", "▶ Play")}</button>
         )}
         {isGenericPlayable && (
           <button
-            title={isGenericRunning ? "" : `Arranca ${repo.localClone.entrypoint}`}
+            title={isGenericRunning ? "" : rt("ui.repos.starts", "Starts {0}", { 0: repo.localClone.entrypoint })}
             style={{
               ...miniBtn,
               background: isGenericRunning ? "rgba(37, 99, 235, 0.10)" : "#0ea5e9",
@@ -656,7 +657,7 @@ function RepoCard({ repo, providerLabel, onSelect, onClone, onLinkExisting, clon
               e.stopPropagation();
               await onPlayGeneric(repo, isGenericRunning);
             }}
-          >{isGenericRunning ? "↗ Open" : "▶ Play"}</button>
+          >{isGenericRunning ? rt("ui.repos.open", "↗ Open") : rt("ui.repos.play", "▶ Play")}</button>
         )}
         {canPrepareEnv && (
           <button
@@ -673,7 +674,7 @@ function RepoCard({ repo, providerLabel, onSelect, onClone, onLinkExisting, clon
               e.stopPropagation();
               await onPrepareEnv(repo);
             }}
-          >{envBusy ? "⟳ Preparando…" : repo.localClone.runtime === "node" ? (repo.localClone.depsInstalled ? "↻ Reinstalar dependencias" : "⬇ Instalar dependencias") : (repo.localClone.envStatus === "ready" ? window.I18N.t("ui.repos.refreshEnvironment", "↻ Refresh environment") : "⚙ Preparar entorno")}</button>
+          >{envBusy ? rt("ui.repos.preparingEnv", "⟳ Preparing…") : repo.localClone.runtime === "node" ? (repo.localClone.depsInstalled ? rt("ui.repos.reinstallDeps", "↻ Reinstall dependencies") : rt("ui.repos.installDeps", "⬇ Install dependencies")) : (repo.localClone.envStatus === "ready" ? window.I18N.t("ui.repos.refreshEnvironment", "↻ Refresh environment") : rt("ui.repos.prepareEnv", "⚙ Prepare environment"))}</button>
         )}
         {!isLocal && (
           <button
@@ -788,7 +789,7 @@ function FileTreeNode({ node, depth, activePath, onOpen, expanded, toggleExpand,
         title={node.path} style={{
         display: "flex", alignItems: "center", gap: 6, width: "100%",
         padding: `5px 8px 5px ${indent}px`, border: 0, borderRadius: 5,
-        background: active ? "color-mix(in srgb, var(--accent) 10%, white)" : "transparent",
+        background: active ? "color-mix(in srgb, var(--accent) 10%, var(--surface))" : "transparent",
         color: active ? "var(--accent)" : "var(--fg)",
         fontFamily: "var(--font-mono)", fontSize: 12, textAlign: "left",
         cursor: "pointer", fontWeight: active ? 600 : 400,
@@ -839,7 +840,7 @@ function FileContextMenu({ x, y, node, repoId, provider, onClose, onRenamed, onD
         method: "POST", body: { path: node.path, newName },
       });
       onRenamed(node.path, r.path);
-      toast(`Renombrado a ${newName}`, "ok");
+      toast(rt("ui.repos.renamedTo", "Renamed to {0}", { 0: newName }), "ok");
     } catch (e) {
       toast(window.I18N.t("ui.repos.renameFailed", "Could not rename:") + " " + e.message, "error");
     }
@@ -848,7 +849,7 @@ function FileContextMenu({ x, y, node, repoId, provider, onClose, onRenamed, onD
 
   if (renaming) {
     return (
-      <TextPromptModal title="Rename" label={window.I18N.t("ui.repos.newName", "New name for \"{0}\"", { 0: node.name })} defaultValue={node.name}
+      <TextPromptModal title={rt("ui.rename", "Rename")} label={window.I18N.t("ui.repos.newName", "New name for \"{0}\"", { 0: node.name })} defaultValue={node.name}
         confirmLabel={window.I18N.t("ui.rename", "Rename")} onSubmit={submitRename} onClose={onClose} />
     );
   }
@@ -860,7 +861,7 @@ function FileContextMenu({ x, y, node, repoId, provider, onClose, onRenamed, onD
         method: "POST", body: { path: node.path },
       });
       onDuplicated(r.path);
-      toast(`Duplicado como ${r.path.split("/").pop()}`, "ok");
+      toast(rt("ui.repos.duplicatedAs", "Duplicated as {0}", { 0: r.path.split("/").pop() }), "ok");
     } catch (e) {
       toast(window.I18N.t("ui.repos.duplicateFailed", "Could not duplicate:") + " " + e.message, "error");
     }
@@ -888,7 +889,7 @@ function FileContextMenu({ x, y, node, repoId, provider, onClose, onRenamed, onD
       }}>
         <button style={itemStyle} onClick={() => setRenaming(true)}
           onMouseEnter={e => e.currentTarget.style.background = "var(--muted)"} onMouseLeave={e => e.currentTarget.style.background = "transparent"}>
-          ✎ Rename
+          ✎ {rt("ui.rename", "Rename")}
         </button>
         <button style={itemStyle} onClick={duplicate}
           onMouseEnter={e => e.currentTarget.style.background = "var(--muted)"} onMouseLeave={e => e.currentTarget.style.background = "transparent"}>{window.I18N.t("ui.repos.duplicate", "⧉ Duplicate")} </button>
@@ -1281,14 +1282,14 @@ function CodeViewer({ projectId, provider, path, branch, source = "remote", edit
           <div style={{ display: "flex", gap: 2, background: "#e5e7eb", borderRadius: 5, padding: 2 }}>
             <button onClick={() => { setPreview(false); setSplitView(false); }} style={btnStyle(!preview && !splitView)}>{"</>"}</button>
             <button onClick={() => { setPreview(true); setSplitView(false); }} style={btnStyle(preview && !splitView)}>{rt("repos.preview", "Preview")}</button>
-            <button onClick={() => { setSplitView(true); setPreview(true); }} style={btnStyle(splitView)} title="Split view">⊞ Split</button>
+            <button onClick={() => { setSplitView(true); setPreview(true); }} style={btnStyle(splitView)} title={rt("ui.repos.splitView", "Split view")}>⊞ {rt("repos.split", "Split")}</button>
           </div>
         )}
 
         {!imageDataUri && (
           <>
             <button onClick={onToggleEdit} title={window.I18N.t("ui.repos.localEdit", "Local editing")} style={btnStyle(editable)}>
-              {editable ? "✎ Edit" : "✎"}
+              {editable ? rt("ui.repos.edit", "✎ Edit") : "✎"}
             </button>
             <button onClick={() => { navigator.clipboard?.writeText(content); toast(window.I18N.t("ui.copied", "Copied"), "ok"); }} style={btnStyle(false)}>⧉</button>
             <button onClick={() => setShowSearch(v => !v)} title={window.I18N.t("settings.search", "Search")} style={btnStyle(showSearch)}>🔍</button>
@@ -1350,13 +1351,13 @@ function CodeViewer({ projectId, provider, path, branch, source = "remote", edit
                         cursor: "pointer", font: "inherit", color: "inherit",
                       }}>
                       <GitlabAvatar url={c.authorAvatar} size={16} direct={!/^gitlab/.test(provider)} />
-                      <span style={{ fontSize: 12, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.message || "(sin mensaje)"}</span>
+                      <span style={{ fontSize: 12, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.message || rt("ui.repos.noMessage", "(no message)")}</span>
                       <span style={{ fontSize: 11, color: "var(--muted-fg)", flexShrink: 0 }}>{c.author || "?"}</span>
                       <span style={{ fontSize: 11, color: "var(--muted-fg)", fontFamily: "var(--font-mono)", flexShrink: 0 }}>{c.sha}</span>
-                      <span style={{ fontSize: 11, color: "var(--muted-fg)", flexShrink: 0, minWidth: 55, textAlign: "right" }}>{c.when ? timeAgo(c.when) : "—"}</span>
+                      <span style={{ fontSize: 11, color: "var(--muted-fg)", flexShrink: 0, minWidth: 55, textAlign: "right" }}>{c.when ? repoTimeAgo(c.when) : "—"}</span>
                     </button>
                     {c.webUrl && (
-                      <a href={c.webUrl} target="_blank" rel="noreferrer" title={`Ver en ${PROVIDER_LABELS[provider] || provider}`}
+                      <a href={c.webUrl} target="_blank" rel="noreferrer" title={rt("ui.repos.viewIn", "View in {0}", { 0: PROVIDER_LABELS[provider] || provider })}
                         style={{ flexShrink: 0, color: "var(--muted-fg)", textDecoration: "none", padding: "0 6px" }}>↗</a>
                     )}
                   </div>
@@ -1482,7 +1483,7 @@ function BuildPanel({ repo, branch }) {
   const runBuild = () => {
     setRunning(true);
     window.HQ_API.request(`/api/connectors/${repo.provider}/projects/${encodeURIComponent(repo.id)}/pipelines`, { method: "POST", body: { ref: branch } })
-      .then(r => { toast(`Pipeline #${r.id} disparado en ${branch}`, "ok"); setTimeout(loadPipelines, 1500); })
+      .then(r => { toast(rt("ui.repos.pipelineTriggered", "Pipeline #{0} triggered on {1}", { 0: r.id, 1: branch }), "ok"); setTimeout(loadPipelines, 1500); })
       .catch(e => toast(window.I18N.t("ui.repos.pipelineFailed", "Could not trigger the pipeline:") + " " + e.message, "error"))
       .finally(() => setRunning(false));
   };
@@ -1511,7 +1512,7 @@ function BuildPanel({ repo, branch }) {
           <span style={{ fontSize: 19, color: pm.color, flexShrink: 0 }}>{pm.icon}</span>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: 13.5, fontWeight: 700, color: "var(--fg)" }}>
-              {current ? `Pipeline #${current.id}` : window.I18N.t("ui.repos.noPipelines", "No pipelines")} <span style={{ fontWeight: 400, color: "var(--muted-fg)" }}>en</span> {branch}
+              {current ? `Pipeline #${current.id}` : window.I18N.t("ui.repos.noPipelines", "No pipelines")} <span style={{ fontWeight: 400, color: "var(--muted-fg)" }}>{rt("ui.repos.onBranch", "on")}</span> {branch}
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 11, color: "var(--muted-fg)", fontFamily: "var(--font-mono)", marginTop: 2 }}>
               {current ? (
@@ -1524,7 +1525,7 @@ function BuildPanel({ repo, branch }) {
                       <span>{current.author}</span>
                     </>
                   )}
-                  <span>· {timeAgo(current.when)} · {current.duration}</span>
+                  <span>· {repoTimeAgo(current.when)} · {current.duration}</span>
                 </>
               ) : "—"}
             </div>
@@ -1551,7 +1552,7 @@ function BuildPanel({ repo, branch }) {
             const m = PIPELINE_META[p.status] || PIPELINE_META.none;
             const active = p.id === selectedPipelineId;
             return (
-              <button key={p.id} onClick={() => setSelectedPipelineId(p.id)} title={`${p.sha} · ${timeAgo(p.when)}`} style={{
+              <button key={p.id} onClick={() => setSelectedPipelineId(p.id)} title={`${p.sha} · ${repoTimeAgo(p.when)}`} style={{
                 display: "inline-flex", alignItems: "center", gap: 5, flexShrink: 0, fontFamily: "inherit",
                 padding: "4px 9px", borderRadius: 999, fontSize: 11, fontWeight: 600, cursor: "pointer",
                 border: `1px solid ${active ? m.color : "var(--border)"}`,
@@ -1668,7 +1669,7 @@ function BranchList({ branches, selectedBranch, currentBranch, onSelect, onCheck
   const row = (b) => (
     <div key={b.name} style={{ display: "flex", alignItems: "center", gap: 3 }}>
       <button onClick={() => onSelect(b.name)} style={{
-        flex: 1, textAlign: "left", background: b.name === selectedBranch ? "color-mix(in srgb, var(--accent) 10%, white)" : "transparent",
+        flex: 1, textAlign: "left", background: b.name === selectedBranch ? "color-mix(in srgb, var(--accent) 10%, var(--surface))" : "transparent",
         border: 0, borderRadius: 5, padding: "5px 6px", cursor: "pointer", fontFamily: "var(--font-mono)",
         fontSize: 11.5, color: b.name === selectedBranch ? "var(--accent)" : "var(--fg)",
         fontWeight: b.name === currentBranch ? 700 : 400, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
@@ -1818,7 +1819,7 @@ function CommitList({ commits, selectedSha, onSelect }) {
         <div key={c.sha} onClick={() => onSelect(c.sha)} style={{
           display: "flex", alignItems: "center", gap: 8, padding: "0 10px", cursor: "pointer",
           height: ROW_H, borderBottom: "1px solid var(--border)",
-          background: c.sha === selectedSha ? "color-mix(in srgb, var(--accent) 8%, white)" : "transparent",
+          background: c.sha === selectedSha ? "color-mix(in srgb, var(--accent) 8%, var(--surface))" : "transparent",
         }}
         onMouseEnter={e => { if (c.sha !== selectedSha) e.currentTarget.style.background = "var(--row-hover)"; }}
         onMouseLeave={e => { if (c.sha !== selectedSha) e.currentTarget.style.background = "transparent"; }}>
@@ -1827,7 +1828,7 @@ function CommitList({ commits, selectedSha, onSelect }) {
           {c.refs.map(r => <RefBadge key={r} label={r} />)}
           <span style={{ flex: 1, minWidth: 0, fontSize: 12.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.message}</span>
           <span style={{ fontSize: 11, color: "var(--muted-fg)", flexShrink: 0, width: 110, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.author}</span>
-          <span style={{ fontSize: 11, color: "var(--muted-fg)", flexShrink: 0, width: 70, textAlign: "right" }}>{timeAgo(c.date)}</span>
+          <span style={{ fontSize: 11, color: "var(--muted-fg)", flexShrink: 0, width: 70, textAlign: "right" }}>{repoTimeAgo(c.date)}</span>
         </div>
       ))}
       {commits.length === 0 && <div style={{ padding: 20, textAlign: "center", color: "var(--muted-fg)", fontSize: 12 }}>{window.I18N.t("ui.repos.noCommits", "No commits.")}</div>}
@@ -1836,12 +1837,12 @@ function CommitList({ commits, selectedSha, onSelect }) {
 }
 
 const FILE_STATUS_META = {
-  A: { label: "Added",    color: "#16a34a", icon: "+" },
-  M: { label: "Modified", color: "#d97706", icon: "●" },
-  D: { label: "Deleted",  color: "#dc2626", icon: "−" },
-  R: { label: "Renamed",  color: "#2563eb", icon: "→" },
-  C: { label: "Copied",   color: "#2563eb", icon: "⎘" },
-  "?": { label: "Untracked", color: "#6b7280", icon: "?" },
+  A: { get label() { return rt("ui.repos.fileAdded", "Added"); }, color: "#16a34a", icon: "+" },
+  M: { get label() { return rt("ui.repos.fileModified", "Modified"); }, color: "#d97706", icon: "●" },
+  D: { get label() { return rt("ui.repos.fileDeleted", "Deleted"); }, color: "#dc2626", icon: "−" },
+  R: { get label() { return rt("ui.repos.fileRenamed", "Renamed"); }, color: "#2563eb", icon: "→" },
+  C: { get label() { return rt("ui.repos.fileCopied", "Copied"); }, color: "#2563eb", icon: "⎘" },
+  "?": { get label() { return rt("ui.repos.fileUntracked", "Untracked"); }, color: "#6b7280", icon: "?" },
 };
 
 function CommitFileList({ files, selectedFile, onSelect }) {
@@ -1853,7 +1854,7 @@ function CommitFileList({ files, selectedFile, onSelect }) {
         return (
           <div key={f.file} onClick={() => onSelect(f.file)} title={f.file} style={{
             display: "flex", alignItems: "center", gap: 6, padding: "5px 8px", cursor: "pointer",
-            background: active ? "color-mix(in srgb, var(--accent) 10%, white)" : "transparent",
+            background: active ? "color-mix(in srgb, var(--accent) 10%, var(--surface))" : "transparent",
             borderLeft: active ? "2px solid var(--accent)" : "2px solid transparent",
           }}
           onMouseEnter={e => { if (!active) e.currentTarget.style.background = "var(--row-hover)"; }}
@@ -1897,7 +1898,7 @@ function CommitDiff({ projectId, provider, sha }) {
     <div style={{ display: "flex", height: "100%", overflow: "hidden" }}>
       <div style={{ width: 240, flexShrink: 0, borderRight: "1px solid var(--border)", overflow: "auto" }}>
         <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: 0.5, color: "var(--muted-fg)", textTransform: "uppercase", padding: "8px 8px 4px" }}>
-          {data.files.length} archivo{data.files.length === 1 ? "" : "s"} cambiado{data.files.length === 1 ? "" : "s"}
+          {data.files.length === 1 ? rt("ui.repos.oneFileChanged", "1 file changed") : rt("ui.repos.nFilesChanged", "{0} files changed", { 0: data.files.length })}
         </div>
         <CommitFileList files={data.files} selectedFile={selectedFile} onSelect={setSelectedFile} />
       </div>
@@ -2098,7 +2099,7 @@ function diffViewToggleBtn(active) {
   return {
     height: 22, padding: "0 9px", fontSize: 10.5, fontWeight: 600, borderRadius: 5, cursor: "pointer", fontFamily: "inherit",
     border: `1px solid ${active ? "var(--accent)" : "var(--border)"}`,
-    background: active ? "color-mix(in srgb, var(--accent) 10%, white)" : "white",
+    background: active ? "color-mix(in srgb, var(--accent) 10%, var(--surface))" : "white",
     color: active ? "var(--accent)" : "var(--muted-fg)",
   };
 }
@@ -2238,7 +2239,7 @@ function WorkingCopyPanel({ repo, onStatusChange, onCommitted }) {
     return (
       <div key={`${staged ? "s" : "u"}-${f.file}`} style={{
         display: "flex", alignItems: "center", gap: 6, padding: "5px 8px", paddingLeft: 8 + depth * 14,
-        background: active ? "color-mix(in srgb, var(--accent) 10%, white)" : "transparent",
+        background: active ? "color-mix(in srgb, var(--accent) 10%, var(--surface))" : "transparent",
         borderLeft: active ? "2px solid var(--accent)" : "2px solid transparent",
       }}
       onMouseEnter={e => { if (!active) e.currentTarget.style.background = "var(--row-hover)"; }}
@@ -2267,7 +2268,7 @@ function WorkingCopyPanel({ repo, onStatusChange, onCommitted }) {
       <div style={{ flex: 1, display: "flex", overflow: "hidden" }}>
         <div style={{ width: sidebarWidth, flexShrink: 0, overflow: "auto" }}>
           <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: 0.5, color: "var(--muted-fg)", textTransform: "uppercase", padding: "8px 8px 4px" }}>
-            Staged files ({status.staged.length})
+            {rt("ui.repos.stagedFiles", "Staged files")} ({status.staged.length})
           </div>
           {status.staged.length === 0
             ? <div style={{ padding: "0 8px 8px", fontSize: 11, color: "var(--muted-fg)" }}>{window.I18N.t("ui.repos.nothingStaged", "Nothing staged")}</div>
@@ -2276,7 +2277,7 @@ function WorkingCopyPanel({ repo, onStatusChange, onCommitted }) {
             fontSize: 10, fontWeight: 700, letterSpacing: 0.5, color: "var(--muted-fg)", textTransform: "uppercase",
             padding: "10px 8px 4px", borderTop: "1px solid var(--border)", marginTop: 6,
           }}>
-            Unstaged files ({status.unstaged.length})
+            {rt("ui.repos.unstagedFiles", "Unstaged files")} ({status.unstaged.length})
           </div>
           {status.unstaged.length === 0
             ? <div style={{ padding: "0 8px 8px", fontSize: 11, color: "var(--muted-fg)" }}>{window.I18N.t("ui.repos.noChanges", "No changes")}</div>
@@ -2427,7 +2428,7 @@ function HistoryPanel({ repo, branch, onBranchChanged }) {
       <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden", minWidth: 0 }}>
         <div style={{ display: "flex", borderBottom: "1px solid var(--border)", flexShrink: 0 }}>
           <button onClick={() => setView("status")} style={subTabBtn(view === "status")}>
-            File Status{statusSummary ? ` (${statusSummary.staged + statusSummary.unstaged})` : ""}
+            {rt("ui.repos.fileStatus", "File Status")}{statusSummary ? ` (${statusSummary.staged + statusSummary.unstaged})` : ""}
           </button>
           <button onClick={() => setView("log")} style={subTabBtn(view === "log")}>{rt("repos.logHistory", "Log / History")}</button>
         </div>
@@ -2497,7 +2498,7 @@ function RepoItemsPanel({ repo, kind }) {
     if (dias <= 0) return rt("ui.repos.today", "today");
     if (dias === 1) return rt("ui.repos.yesterday", "yesterday");
     if (dias < 30) return rt("ui.repos.daysAgo", "{0}d ago", { 0: dias });
-    return new Date(iso).toLocaleDateString();
+    return new Date(iso).toLocaleDateString(window.I18N.dateLocale());
   };
 
   return (
@@ -2522,7 +2523,7 @@ function RepoItemsPanel({ repo, kind }) {
       {items === null && <div style={{ fontSize: 13, color: "var(--muted-fg)" }}>{rt("ui.repos.loadingItems", "Loading…")}</div>}
 
       {fallo && (
-        <div style={{ fontSize: 12.5, color: "var(--err)", background: "color-mix(in srgb, var(--err) 8%, white)", border: "1px solid color-mix(in srgb, var(--err) 25%, var(--border))", borderRadius: 6, padding: "10px 12px" }}>
+        <div style={{ fontSize: 12.5, color: "var(--err)", background: "color-mix(in srgb, var(--err) 8%, var(--surface))", border: "1px solid color-mix(in srgb, var(--err) 25%, var(--border))", borderRadius: 6, padding: "10px 12px" }}>
           {fallo}
         </div>
       )}
@@ -2586,10 +2587,10 @@ function DetalleIssue({ detalle }) {
 
   const mono = { fontFamily: "var(--font-mono)", fontSize: 11 };
   const seccion = { fontSize: 10.5, fontWeight: 700, letterSpacing: 0.5, color: "var(--muted-fg)", textTransform: "uppercase", margin: "12px 0 5px" };
-  const cuando = iso => iso ? new Date(iso).toLocaleDateString() : "—";
+  const cuando = iso => iso ? new Date(iso).toLocaleDateString(window.I18N.dateLocale()) : "—";
 
   return (
-    <div style={{ borderTop: "1px solid var(--border)", padding: "10px 14px 14px", background: "color-mix(in srgb, var(--muted) 25%, white)" }}>
+    <div style={{ borderTop: "1px solid var(--border)", padding: "10px 14px 14px", background: "color-mix(in srgb, var(--muted) 25%, var(--surface))" }}>
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, fontSize: 11.5, color: "var(--muted-fg)" }}>
         <span style={{ fontWeight: 600, color: detalle.state === "open" ? "var(--ok)" : "#8250df" }}>
           ● {detalle.state}{detalle.stateReason ? ` · ${detalle.stateReason}` : ""}
@@ -2875,7 +2876,7 @@ function AdvisoryDetailModal({ repo, ruta, titulo, onClose }) {
         {detalle?.error && <div style={{ padding: 16, fontSize: 12, color: "var(--err)" }}>{detalle.error}</div>}
 
         {detalle && !detalle.error && (
-          <div style={{ padding: "10px 16px 16px", background: "color-mix(in srgb, var(--muted) 25%, white)" }}>
+          <div style={{ padding: "10px 16px 16px", background: "color-mix(in srgb, var(--muted) 25%, var(--surface))" }}>
             <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, fontSize: 11.5, color: "var(--muted-fg)" }}>
               {detalle.severity && <span style={{ fontWeight: 700, textTransform: "uppercase" }}>{detalle.severity}</span>}
               {detalle.state && <span>{detalle.state}</span>}
@@ -2959,7 +2960,7 @@ function DetallePR({ detalle, acciones = null }) {
   const colorRevision = estado => estado === "APPROVED" ? "var(--ok)" : estado === "CHANGES_REQUESTED" ? "var(--err)" : "var(--muted-fg)";
 
   return (
-    <div style={{ borderTop: "1px solid var(--border)", padding: "10px 14px 14px", background: "color-mix(in srgb, var(--muted) 25%, white)" }}>
+    <div style={{ borderTop: "1px solid var(--border)", padding: "10px 14px 14px", background: "color-mix(in srgb, var(--muted) 25%, var(--surface))" }}>
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, fontSize: 11.5, color: "var(--muted-fg)" }}>
         {fusion && <span style={{ fontWeight: 600, color: fusion[1] }}>● {fusion[0]}</span>}
         {detalle.commitCount != null && <span>{rt("ui.repos.commitCount", "{0} commits", { 0: detalle.commitCount })}</span>}
@@ -3099,7 +3100,7 @@ function BotonAprobarPR({ detalle, connectorId, onAprobado }) {
         </button>
       )}
       {fallo && (
-        <div style={{ marginTop: 8, fontSize: 11.5, color: "var(--err)", background: "color-mix(in srgb, var(--err) 8%, white)", border: "1px solid color-mix(in srgb, var(--err) 25%, var(--border))", borderRadius: 6, padding: "8px 10px" }}>
+        <div style={{ marginTop: 8, fontSize: 11.5, color: "var(--err)", background: "color-mix(in srgb, var(--err) 8%, var(--surface))", border: "1px solid color-mix(in srgb, var(--err) 25%, var(--border))", borderRadius: 6, padding: "8px 10px" }}>
           {fallo}
         </div>
       )}
@@ -3154,7 +3155,7 @@ function CommitDetailModal({ commit, onClose }) {
         {detalle?.error && <div style={{ padding: 16, fontSize: 12, color: "var(--err)" }}>{detalle.error}</div>}
 
         {detalle && !detalle.error && (
-          <div style={{ padding: "10px 16px 16px", background: "color-mix(in srgb, var(--muted) 25%, white)" }}>
+          <div style={{ padding: "10px 16px 16px", background: "color-mix(in srgb, var(--muted) 25%, var(--surface))" }}>
             <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, fontSize: 11.5, color: "var(--muted-fg)" }}>
               <span style={mono}>{detalle.sha}</span>
               <span>{detalle.author || "—"}{detalle.authorLogin && detalle.authorLogin !== detalle.author ? ` (${detalle.authorLogin})` : ""}</span>
@@ -3298,7 +3299,7 @@ function AnalysisPanel({ repo }) {
           <button onClick={runAnalysis} disabled={running} style={{
             ...topBtn, height: 32, padding: "0 14px", background: "var(--accent)", color: "white", borderColor: "var(--accent)",
             opacity: running ? .65 : 1, cursor: running ? "wait" : "pointer",
-          }}>{running ? window.I18N.t("ui.repos.analyzing", "Analyzing…") : report ? "↻ Analizar de nuevo" : "▶ Analizar repositorio"}</button>
+          }}>{running ? window.I18N.t("ui.repos.analyzing", "Analyzing…") : report ? rt("ui.repos.analyzeAgain", "↻ Analyze again") : rt("ui.repos.analyzeRepo", "▶ Analyze repository")}</button>
         </div>
 
         {error && <div style={{ padding: 10, borderRadius: 7, background: "rgba(220,38,38,.08)", color: "var(--err)", fontSize: 12, marginBottom: 12 }}>{error}</div>}
@@ -3321,7 +3322,7 @@ function AnalysisPanel({ repo }) {
                 <div style={{ display: "flex", gap: 7, flexWrap: "wrap", marginBottom: 12 }}>
                   {["critical", "high", "medium", "low"].map((severity) => (
                     <span key={severity} style={{ border: `1px solid ${severityColor[severity]}33`, background: `${severityColor[severity]}0d`, color: severityColor[severity], borderRadius: 5, padding: "4px 8px", fontSize: 11.5, fontWeight: 650 }}>
-                      {report.summary.counts[severity] || 0} {severity}
+                      {report.summary.counts[severity] || 0} {rt(`ui.repos.severity.${severity}`, severity)}
                     </span>
                   ))}
                 </div>
@@ -3436,10 +3437,10 @@ function RepoDetail({ repo, onClose, onClone, onLinkExisting, cloning, onPlayNet
   const [menuTab, setMenuTab] = useState(null);
 
   const tabsDisponibles = [
-    ["code", "Code"],
-    ...(/^(gitlab|github)/.test(repo.provider) ? [["build", "Build / Pipeline"]] : []),
+    ["code", rt("ui.repos.tabCode", "Code")],
+    ...(/^(gitlab|github)/.test(repo.provider) ? [["build", rt("ui.repos.tabBuild", "Build / Pipeline")]] : []),
     ...(/^github/.test(repo.provider) ? [["pulls", rt("ui.repos.pullRequests", "Pull Requests")], ["issues", rt("ui.repos.issues", "Issues")], ["advisories", rt("ui.repos.advisories", "Advisories")]] : []),
-    ...(isLocal ? [["history", "History"], ["analysis", rt("ui.repos.analysis", "Analysis")]] : []),
+    ...(isLocal ? [["history", rt("ui.repos.tabHistory", "History")], ["analysis", rt("ui.repos.analysis", "Analysis")]] : []),
   ];
   // Las que el usuario ya ordenó van primero, en ese orden; una pestaña nueva
   // (añadida en una versión posterior) se queda donde la declara el código, en
@@ -3606,7 +3607,7 @@ function RepoDetail({ repo, onClose, onClone, onLinkExisting, cloning, onPlayNet
                 cursor: networkToolsBusy ? "wait" : "pointer",
               }}
               disabled={networkToolsBusy}
-            >{isRunning ? "↗ Open" : "▶ Play"}</button>
+            >{isRunning ? rt("ui.repos.open", "↗ Open") : rt("ui.repos.play", "▶ Play")}</button>
           )}
           {isNetworkToolsLocal && isRunning && (
             <button
@@ -3622,11 +3623,11 @@ function RepoDetail({ repo, onClose, onClone, onLinkExisting, cloning, onPlayNet
                 cursor: networkToolsBusy ? "wait" : "pointer",
               }}
               disabled={networkToolsBusy}
-            >■ Stop</button>
+            >{rt("ui.repos.stop", "■ Stop")}</button>
           )}
           {isGenericPlayable && (
             <button
-              title={isGenericRunning ? "" : `Arranca ${repo.localClone.entrypoint}`}
+              title={isGenericRunning ? "" : rt("ui.repos.starts", "Starts {0}", { 0: repo.localClone.entrypoint })}
               onClick={async () => { await onPlayGeneric(repo, isGenericRunning); }}
               style={{
                 ...topBtn,
@@ -3637,7 +3638,7 @@ function RepoDetail({ repo, onClose, onClone, onLinkExisting, cloning, onPlayNet
                 cursor: genericBusy ? "wait" : "pointer",
               }}
               disabled={genericBusy}
-            >{isGenericRunning ? "↗ Open" : "▶ Play"}</button>
+            >{isGenericRunning ? rt("ui.repos.open", "↗ Open") : rt("ui.repos.play", "▶ Play")}</button>
           )}
           {isGenericPlayable && isGenericRunning && (
             <button
@@ -3651,7 +3652,7 @@ function RepoDetail({ repo, onClose, onClone, onLinkExisting, cloning, onPlayNet
                 cursor: genericBusy ? "wait" : "pointer",
               }}
               disabled={genericBusy}
-            >■ Stop</button>
+            >{rt("ui.repos.stop", "■ Stop")}</button>
           )}
           {canPrepareEnv && (
             <button
@@ -3667,14 +3668,14 @@ function RepoDetail({ repo, onClose, onClone, onLinkExisting, cloning, onPlayNet
                 cursor: envBusy ? "wait" : "pointer",
               }}
               disabled={envBusy}
-            >{envBusy ? "⟳ Preparando…" : repo.localClone.runtime === "node" ? (repo.localClone.depsInstalled ? "↻ Reinstalar dependencias" : "⬇ Instalar dependencias") : (repo.localClone.envStatus === "ready" ? window.I18N.t("ui.repos.refreshEnvironment", "↻ Refresh environment") : "⚙ Preparar entorno")}</button>
+            >{envBusy ? rt("ui.repos.preparingEnv", "⟳ Preparing…") : repo.localClone.runtime === "node" ? (repo.localClone.depsInstalled ? rt("ui.repos.reinstallDeps", "↻ Reinstall dependencies") : rt("ui.repos.installDeps", "⬇ Install dependencies")) : (repo.localClone.envStatus === "ready" ? window.I18N.t("ui.repos.refreshEnvironment", "↻ Refresh environment") : rt("ui.repos.prepareEnv", "⚙ Prepare environment"))}</button>
           )}
           {!isLocal && (
             <button
               onClick={() => onClone(repo)}
               disabled={cloning}
               style={{ ...topBtn, opacity: cloning ? 0.65 : 1, cursor: cloning ? "wait" : "pointer" }}
-            >{cloning ? "⏳ Clonando…" : window.I18N.t("ui.repos.clone", "⎘ Clone")}</button>
+            >{cloning ? rt("ui.repos.cloning", "⏳ Cloning…") : window.I18N.t("ui.repos.clone", "⎘ Clone")}</button>
           )}
           {!isLocal && (
             <button
@@ -3752,11 +3753,11 @@ function RepoDetail({ repo, onClose, onClone, onLinkExisting, cloning, onPlayNet
                 <span style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: 0.5, color: "var(--muted-fg)", textTransform: "uppercase" }}>{rt("repos.files", "Files")}</span>
                 {isLocal && (
                   <div style={{ display: "flex", border: "1px solid var(--border)", borderRadius: 5, overflow: "hidden" }}>
-                    {[["local", "Local"], ["remote", PROVIDER_LABELS[repo.provider] || window.I18N.t("ui.repos.remote", "Remote")]].map(([key, label]) => (
+                    {[["local", rt("repos.local", "Local")], ["remote", PROVIDER_LABELS[repo.provider] || window.I18N.t("ui.repos.remote", "Remote")]].map(([key, label]) => (
                       <button key={key} onClick={() => setSource(key)}
                         title={key === "local"
                           ? window.I18N.t("ui.repos.localTreeHelp", "Your working copy on disk, including changes that have not been pushed")
-                          : `Lo que ${PROVIDER_LABELS[repo.provider] || window.I18N.t("ui.repos.remoteLower", "the remote")} tiene en ${branch}`}
+                          : rt("ui.repos.remoteTreeHelp", "What {0} has on {1}", { 0: PROVIDER_LABELS[repo.provider] || window.I18N.t("ui.repos.remoteLower", "the remote"), 1: branch })}
                         style={{
                           padding: "3px 8px", border: 0, cursor: "pointer", fontFamily: "inherit", fontSize: 10.5, fontWeight: 600,
                           background: source === key ? "var(--accent)" : "transparent",
@@ -3887,9 +3888,9 @@ function ReposView({ provider = "gitlab", connectorType, connectorName }) {
         setRepos(tagProvider(providerData?.projects));
         setSyncedAt(providerData?.syncedAt || r.syncedAt);
         loadNetworkTools();
-        toast(`${PROVIDER_LABELS[provider] || "GitLab"} synced · ${r.projectCount} repos`, "ok");
+        toast(rt("ui.repos.syncDone", "{0} synced · {1} repos", { 0: PROVIDER_LABELS[provider] || "GitLab", 1: r.projectCount }), "ok");
       })
-      .catch(e => toast("Sync failed: " + e.message, "error"))
+      .catch(e => toast(rt("ui.repos.syncFailed", "Sync failed:") + " " + e.message, "error"))
       .finally(() => setSyncing(false));
   };
 
@@ -3947,7 +3948,7 @@ function ReposView({ provider = "gitlab", connectorType, connectorName }) {
       };
       setRepos(prev => prev.map(item => item.id === repo.id ? { ...item, localClone } : item));
       setSelected(curr => curr?.id === repo.id ? { ...curr, localClone } : curr);
-      toast(`Entorno listo · ${r.installMode || "venv"}`, "ok");
+      toast(rt("ui.repos.envDone", "Environment ready · {0}", { 0: r.installMode || "venv" }), "ok");
       if (isNode && !thenPlay) setBrowserTarget(t => (t?.logs?.repoId === repo.id && !t.url ? { ...t, phase: "installed" } : t));
       return localClone;
     } catch (e) {
@@ -3970,7 +3971,7 @@ function ReposView({ provider = "gitlab", connectorType, connectorName }) {
           body: { parentOrigin: window.location.origin },
         });
         setNetworkTools(runtime);
-        toast("network-tools listo en el iframe", "ok");
+        toast(rt("ui.repos.appReady", "{0} is ready in the viewer", { 0: "network-tools" }), "ok");
       } else {
         runtime = await window.HQ_API.request("/api/repos/network-tools/status");
         setNetworkTools(runtime);
@@ -4001,7 +4002,7 @@ function ReposView({ provider = "gitlab", connectorType, connectorName }) {
       if (browserTarget?.url?.includes("127.0.0.1:5100")) {
         setBrowserTarget(null);
       }
-      toast("network-tools detenido", "ok");
+      toast(rt("ui.repos.appStopped", "{0} stopped", { 0: "network-tools" }), "ok");
     } catch (e) {
       toast(window.I18N.t("ui.repos.networkStopFailed", "Could not stop network-tools:") + " " + e.message, "error");
     } finally {
@@ -4029,7 +4030,7 @@ function ReposView({ provider = "gitlab", connectorType, connectorName }) {
       let runtime;
       if (!isRunning) {
         runtime = await window.HQ_API.request(`/api/connectors/${provider}/projects/${encodeURIComponent(repo.id)}/runtime/play`, { method: "POST" });
-        toast(`${repo.name} listo en el iframe`, "ok");
+        toast(rt("ui.repos.appReady", "{0} is ready in the viewer", { 0: repo.name }), "ok");
       } else {
         runtime = await window.HQ_API.request(`/api/connectors/${provider}/runtimes`);
         runtime = runtime[repo.id];
@@ -4053,7 +4054,7 @@ function ReposView({ provider = "gitlab", connectorType, connectorName }) {
       if (browserTarget?.url && browserTarget.url === repoRuntimes[repo.id]?.url) {
         setBrowserTarget(null);
       }
-      toast(`${repo.name} detenido`, "ok");
+      toast(rt("ui.repos.appStopped", "{0} stopped", { 0: repo.name }), "ok");
     } catch (e) {
       toast(window.I18N.t("ui.repos.stopFailed", "Could not stop {0}: ", { 0: repo.name }) + e.message, "error");
     } finally {
@@ -4142,8 +4143,8 @@ function ReposView({ provider = "gitlab", connectorType, connectorName }) {
         <div>
           <h1 style={{ fontSize: 22, fontWeight: 600, margin: 0, letterSpacing: -0.2 }}>{connectorName || providerLabel}</h1>
           <p style={{ margin: "4px 0 0", color: "var(--muted-fg)", fontSize: 13 }}>
-            {counts.total} {providerLabel} repositories · {counts.success} passing · {counts.failed} failing · {counts.running} running
-            {syncedAt && <> · synced {timeAgo(syncedAt)}</>}
+            {rt("ui.repos.summaryLine", "{total} {provider} repositories · {passed} passing · {failed} failing · {running} running", { total: counts.total, provider: providerLabel, passed: counts.success, failed: counts.failed, running: counts.running })}
+            {syncedAt && <> · {rt("ui.repos.syncedWhen", "synced {0}", { 0: repoTimeAgo(syncedAt) })}</>}
           </p>
         </div>
         <button onClick={sync} disabled={syncing} style={{
@@ -4165,16 +4166,16 @@ function ReposView({ provider = "gitlab", connectorType, connectorName }) {
           <div style={{ display: "flex", gap: 8, marginBottom: 12, flexWrap: "wrap", alignItems: "center" }}>
             <div style={{ position: "relative", flex: "0 1 280px" }}>
               <span style={{ position: "absolute", left: 9, top: 8, color: "var(--muted-fg)" }}>⌕</span>
-              <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search repo, group, description…"
+              <input value={q} onChange={e => setQ(e.target.value)} placeholder={rt("ui.repos.search", "Search repo, group, description…")}
                 style={{ width: "100%", height: 32, padding: "0 10px 0 28px", border: "1px solid var(--border)", borderRadius: 6, fontSize: 13, background: "white", fontFamily: "inherit" }} />
             </div>
-            <FilterSelect label="Group" value={groupFilter} options={[["all","All"], ...groups.map(g => [g, g])]} onChange={setGroupFilter} />
-            <FilterSelect label={rt("repos.local", "Local")} value={locationFilter} options={[["all",rt("repos.all", "All")], ["local",rt("repos.local", "Local")], ["remote",rt("repos.remote", "Remote")]]} onChange={setLocationFilter} />
+            <FilterSelect label={rt("ui.repos.group", "Group")} value={groupFilter} options={[["all",rt("repos.all", "All")], ...groups.map(g => [g, g])]} onChange={setGroupFilter} />
+            <FilterSelect label={rt("repos.local", "Local")} value={locationFilter} options={[["all",rt("repos.all", "All")], ["local",rt("repos.local", "Local")], ["remote",rt("ui.repos.remote", "Remote")]]} onChange={setLocationFilter} />
             <FilterSelect label="Pipeline" value={pipelineFilter} options={[["all",rt("repos.all", "All")],["success",rt("repos.passed", "Passed")],["failed",rt("repos.failed", "Failed")],["running",rt("repos.running", "Running")],["none",rt("repos.noRuns", "No runs")]]} onChange={setPipelineFilter} />
             <div style={{ display: "flex", gap: 4, padding: 3, background: "var(--muted)", borderRadius: 7 }}>
-              <DensityBtn active={view === "grid"} onClick={() => setView("grid")} label="Grid" icon="▦" />
-              <DensityBtn active={view === "list"} onClick={() => setView("list")} label="List" icon="≡" />
-              <DensityBtn active={view === "group"} onClick={() => setView("group")} label="By group" icon="☷" />
+              <DensityBtn active={view === "grid"} onClick={() => setView("grid")} label={rt("ui.repos.viewGrid", "Grid")} icon="▦" />
+              <DensityBtn active={view === "list"} onClick={() => setView("list")} label={rt("ui.repos.viewList", "List")} icon="≡" />
+              <DensityBtn active={view === "group"} onClick={() => setView("group")} label={rt("ui.repos.viewGroup", "By group")} icon="☷" />
             </div>
             {hiddenCount > 0 && (
               <button onClick={() => setShowHidden(v => !v)} style={{
@@ -4207,7 +4208,7 @@ function ReposView({ provider = "gitlab", connectorType, connectorName }) {
                   <div key={g}>
                     <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginBottom: 8 }}>
                       <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: 0.6, color: "var(--muted-fg)", textTransform: "uppercase" }}>{g}</span>
-                      <span style={{ fontSize: 11, color: "var(--muted-fg)" }}>{items.length} repo{items.length > 1 ? "s" : ""} · {passing}/{items.length} passing</span>
+                      <span style={{ fontSize: 11, color: "var(--muted-fg)" }}>{items.length} repo{items.length > 1 ? "s" : ""} · {rt("ui.repos.groupPassing", "{0}/{1} passing", { 0: passing, 1: items.length })}</span>
                     </div>
                     <div style={{ border: "1px solid var(--border)", borderRadius: 8, overflow: "hidden", background: "white" }}>
                       {items.map((r, i) => <RepoRow key={r.id} repo={r} onSelect={setSelected} first={i === 0} />)}
@@ -4221,7 +4222,7 @@ function ReposView({ provider = "gitlab", connectorType, connectorName }) {
 
           {filtered.length === 0 && (
             <div style={{ padding: 40, textAlign: "center", color: "var(--muted-fg)", border: "1px dashed var(--border)", borderRadius: 8 }}>
-              No repos match the current filters.
+              {rt("ui.repos.noMatches", "No repos match the current filters.")}
             </div>
           )}
         </>
@@ -4249,9 +4250,9 @@ function ReposView({ provider = "gitlab", connectorType, connectorName }) {
       )}
       {confirmInstall && (
         <window.ConfirmModal
-          title={`Instalar dependencias de ${confirmInstall.repo.name}`}
-          message={`Lintaya va a correr "${confirmInstall.repo.localClone?.packageManager || "npm"} install" en ${confirmInstall.repo.localClone?.path}. Eso ejecuta los scripts de instalación de sus paquetes en este equipo, así que hazlo solo con repos en los que confíes.`}
-          confirmLabel="Instalar"
+          title={rt("ui.repos.installTitle", "Install dependencies of {0}", { 0: confirmInstall.repo.name })}
+          message={rt("ui.repos.installMessage", "Lintaya will run \"{0} install\" in {1}. That runs the install scripts of its packages on this computer, so only do it with repos you trust.", { 0: confirmInstall.repo.localClone?.packageManager || "npm", 1: confirmInstall.repo.localClone?.path })}
+          confirmLabel={rt("ui.repos.install", "Install")}
           onClose={() => setConfirmInstall(null)}
           onConfirm={() => {
             // Sin await: el modal cierra de inmediato y el progreso de la
@@ -4314,16 +4315,16 @@ function rememberRuntimePath(key, pathPart) {
 function runtimeFailureMessage(error) {
   const message = String(error?.message || error || "");
   if (error instanceof TypeError || /failed to fetch|networkerror|^offline$/i.test(message)) {
-    return "No se pudo conectar con el servidor de Lintaya. ¿Se esta reiniciando? Vuelve a darle Play en unos segundos.";
+    return rt("ui.repos.serverUnreachable", "Could not reach the Lintaya server. Is it restarting? Press Play again in a few seconds.");
   }
-  return message || "Error desconocido.";
+  return message || rt("ui.repos.unknownError", "Unknown error.");
 }
 
 const RUNTIME_PHASE_LABELS = {
-  installing: "Instalando dependencias…",
-  installed: "Dependencias instaladas. Dale Play para arrancarlo.",
-  starting: "Arrancando el servidor de desarrollo…",
-  error: "Falló — revisa el log de abajo.",
+  get installing() { return rt("ui.repos.phaseInstalling", "Installing dependencies…"); },
+  get installed() { return rt("ui.repos.phaseInstalled", "Dependencies installed. Press Play to start it."); },
+  get starting() { return rt("ui.repos.phaseStarting", "Starting the development server…"); },
+  get error() { return rt("ui.repos.phaseError", "Failed — check the log below."); },
 };
 
 function RepoIframeViewer({ url, title, appColor, onClose, logs, phase, error }) {
@@ -4370,7 +4371,7 @@ function RepoIframeViewer({ url, title, appColor, onClose, logs, phase, error })
         {url && logs ? (
           <form onSubmit={go} style={{ display: "flex", alignItems: "center", gap: 0, minWidth: 0, flex: "0 1 420px" }}>
             <span style={{ fontSize: 12, color: "var(--muted-fg)", fontFamily: "var(--font-mono)", whiteSpace: "nowrap" }}>{url.replace(/\/$/, "")}</span>
-            <input value={address} onChange={e => setAddress(e.target.value)} aria-label="Ruta" spellCheck={false}
+            <input value={address} onChange={e => setAddress(e.target.value)} aria-label={rt("ui.repos.path", "Path")} spellCheck={false}
               style={{ flex: 1, minWidth: 60, height: 24, padding: "0 6px", marginLeft: 2, border: "1px solid var(--border)", borderRadius: 5, fontSize: 12, fontFamily: "var(--font-mono)" }} />
           </form>
         ) : (
@@ -4381,7 +4382,7 @@ function RepoIframeViewer({ url, title, appColor, onClose, logs, phase, error })
         <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 12 }}>
           {logs && url && (
             <button onClick={() => setLogsOpen(v => !v)} style={{ background: "none", border: 0, cursor: "pointer", fontSize: 12, color: "var(--accent)", fontFamily: "inherit", whiteSpace: "nowrap" }}>
-              {logsOpen ? "▾ Ocultar log" : "▸ Ver log"}
+              {logsOpen ? rt("ui.repos.hideLog", "▾ Hide log") : rt("ui.repos.showLog", "▸ Show log")}
             </button>
           )}
           {url && (
@@ -4389,7 +4390,7 @@ function RepoIframeViewer({ url, title, appColor, onClose, logs, phase, error })
               ↗ {window.I18N?.t("ui.repos.openInNewTab", "Open in new tab") || "Open in new tab"}
             </a>
           )}
-          <button onClick={onClose} aria-label="Close" style={{ background: "none", border: 0, cursor: "pointer", color: "var(--muted-fg)", fontSize: 20, lineHeight: 1 }}>×</button>
+          <button onClick={onClose} aria-label={rt("home.close", "Close")} style={{ background: "none", border: 0, cursor: "pointer", color: "var(--muted-fg)", fontSize: 20, lineHeight: 1 }}>×</button>
         </div>
       </div>
       {url
@@ -4415,7 +4416,7 @@ function RepoIframeViewer({ url, title, appColor, onClose, logs, phase, error })
             flex: 1, minHeight: 0, margin: 0, padding: "8px 12px", overflow: "auto",
             color: "#e2e8f0", fontSize: 11.5, lineHeight: 1.5, fontFamily: "var(--font-mono)", whiteSpace: "pre-wrap", wordBreak: "break-word",
           }}>
-            {lines.length ? lines.join("\n") : (phase === "error" ? "Sin salida del proceso." : "Esperando salida…")}
+            {lines.length ? lines.join("\n") : (phase === "error" ? rt("ui.repos.noOutput", "The process printed nothing.") : rt("ui.repos.waitingOutput", "Waiting for output…"))}
           </pre>
         </div>
       )}
@@ -4441,7 +4442,7 @@ function RepoRow({ repo, onSelect, first }) {
       <span style={{ fontSize: 11, color: "var(--muted-fg)", width: 90, flexShrink: 0, fontFamily: "var(--font-mono)" }}>{repo.defaultBranch}</span>
       {repo.openMRs > 0 && <span style={{ fontSize: 11, color: "var(--accent)", fontWeight: 600, flexShrink: 0, width: 46 }}>{repo.openMRs} MR{repo.openMRs > 1 ? "s" : ""}</span>}
       {!repo.openMRs && <span style={{ width: 46, flexShrink: 0 }} />}
-      <span style={{ fontSize: 11, color: "var(--muted-fg)", width: 90, flexShrink: 0 }}>{repo.lastCommit ? timeAgo(repo.lastCommit.when) : "—"}</span>
+      <span style={{ fontSize: 11, color: "var(--muted-fg)", width: 90, flexShrink: 0 }}>{repo.lastCommit ? repoTimeAgo(repo.lastCommit.when) : "—"}</span>
       <VisibilityBadge visibility={repo.visibility} />
       <ForkBadge fork={repo.fork} />
       <CloneBadge clone={repo.localClone} />
@@ -4481,7 +4482,7 @@ function FilterSelect({ label, value, options, onChange }) {
         style={{
           height: 32, padding: "0 26px 0 8px", border: "1px solid var(--border)",
           borderRadius: 6, fontSize: 12, fontFamily: "inherit",
-          background: "white", color: "var(--fg)", cursor: "pointer",
+          backgroundColor: "var(--surface)", color: "var(--fg)", cursor: "pointer",
           appearance: "none",
           backgroundImage: "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%2378716c' stroke-width='2'><polyline points='6 9 12 15 18 9'/></svg>\")",
           backgroundRepeat: "no-repeat", backgroundPosition: "right 8px center",
