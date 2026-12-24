@@ -3,8 +3,8 @@ const http = require("node:http");
 const path = require("node:path");
 const test = require("node:test");
 
-const { Client } = require("@modelcontextprotocol/sdk/client/index.js");
-const { StdioClientTransport } = require("@modelcontextprotocol/sdk/client/stdio.js");
+const { Client } = require("@modelcontextprotocol/client");
+const { StdioClientTransport } = require("@modelcontextprotocol/client/stdio");
 
 function listen(server) {
   return new Promise((resolve, reject) => {
@@ -211,6 +211,43 @@ test("MCP draft tools send one step each, and starting a draft opens it on scree
     assert.equal(brief.boards[0].blocks[0].content, undefined);
     const full = read(await client.callTool({ name: "draft_get", arguments: { includeContent: true } }));
     assert.equal(full.boards[0].blocks[0].content, "long text");
+  } finally {
+    await client.close().catch(() => {});
+    await close(fakeServer);
+  }
+});
+
+test("MCP serves the 2026-07-28 protocol and still names the agent in the activity feed", async () => {
+  const activity = [];
+  const fakeServer = http.createServer((req, res) => {
+    const chunks = [];
+    req.on("data", (chunk) => chunks.push(chunk));
+    req.on("end", () => {
+      res.setHeader("Content-Type", "application/json");
+      if (req.url === "/api/agent-activity") activity.push(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+      if (req.url === "/api/screen") res.end(JSON.stringify({ connected: true, screens: 1, views: [] }));
+      else res.end("[]");
+    });
+  });
+  const port = await listen(fakeServer);
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [path.join(__dirname, "..", "mcp-server.js")],
+    cwd: path.join(__dirname, ".."),
+    env: { LINTAYA_API_URL: `http://127.0.0.1:${port}`, LINTAYA_TOKEN: "dummy-token" },
+    stderr: "pipe",
+  });
+  const client = new Client(
+    { name: "mcp-modern-test", version: "1.0.0" },
+    { versionNegotiation: { mode: { pin: "2026-07-28" } } }
+  );
+  try {
+    await client.connect(transport);
+    assert.equal(client.getNegotiatedProtocolVersion(), "2026-07-28");
+    assert.ok((await client.listTools()).tools.some((tool) => tool.name === "screen_list_views"));
+    const views = await client.callTool({ name: "screen_list_views", arguments: {} });
+    assert.equal(views.isError, undefined);
+    assert.deepEqual(activity.map((step) => [step.client, step.phase]), [["mcp-modern-test", "running"], ["mcp-modern-test", "done"]]);
   } finally {
     await client.close().catch(() => {});
     await close(fakeServer);

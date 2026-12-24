@@ -44,12 +44,8 @@
 //   }
 
 const { randomUUID } = require("node:crypto");
-const { Server } = require("@modelcontextprotocol/sdk/server/index.js");
-const { StdioServerTransport } = require("@modelcontextprotocol/sdk/server/stdio.js");
-const {
-  CallToolRequestSchema,
-  ListToolsRequestSchema,
-} = require("@modelcontextprotocol/sdk/types.js");
+const { Server, CLIENT_INFO_META_KEY } = require("@modelcontextprotocol/server");
+const { serveStdio } = require("@modelcontextprotocol/server/stdio");
 const { apiPathSegment } = require("./core/mcp-path");
 
 const BASE_URL = (process.env.LINTAYA_API_URL || `http://127.0.0.1:${process.env.PORT || 3000}`).replace(/\/$/, "");
@@ -684,7 +680,7 @@ async function handleTool(name, args) {
     return json(draft ? draftSummary(draft, args.includeContent === true) : { draft: null, message: "There is no draft." });
   }
   if (Object.hasOwn(DRAFT_OPS, name)) {
-    const { draft } = await apiRequest("POST", "/api/builder/draft/ops", { ...args, op: DRAFT_OPS[name], client: server.getClientVersion?.()?.name || "" });
+    const { draft } = await apiRequest("POST", "/api/builder/draft/ops", { ...args, op: DRAFT_OPS[name], client: clientName });
     const summary = draftSummary(draft);
     if (name !== "draft_start") return json(summary);
     // The draft exists whatever happens here, so a missing screen is news, not a failure.
@@ -842,12 +838,10 @@ function serverIcons() {
   }
 }
 
-const server = new Server(
-  { name: "lintaya", title: "Lintaya", version: "1.0.0", icons: serverIcons(), websiteUrl: "https://lintaya.com" },
-  { capabilities: { tools: {} } }
-);
+// The connected agent's name, for the activity feed and the draft. Display only.
+let clientName = "";
 
-server.setRequestHandler(ListToolsRequestSchema, async () => {
+async function listTools() {
   const actions = await fetchActionsCatalog();
   const routes = new Map();
   const generated = [];
@@ -867,7 +861,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
   const tools = [...handWritten, ...builder.map(b => b.def), ...(builder.length ? [APPROVAL_STATUS_TOOL] : []), ...generated];
   toolTitles = new Map(tools.map(tool => [tool.name, tool.title || tool.name]));
   return { tools };
-});
+}
 
 // ── Step summaries and the live activity feed ─────────────────────────────────
 // Every call gets a one-line summary. The agent sees it as the first line of
@@ -912,11 +906,10 @@ function summarize(name, result) {
 
 async function reportStep(step) {
   try {
-    const client = server.getClientVersion?.()?.name || "";
     await fetch(`${BASE_URL}/api/agent-activity`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Actor": "mcp", ...(TOKEN ? { Authorization: `Bearer ${TOKEN}` } : {}) },
-      body: JSON.stringify({ session: SESSION_ID, client, ...step }),
+      body: JSON.stringify({ session: SESSION_ID, client: clientName, ...step }),
       signal: AbortSignal.timeout(1500),
     });
   } catch {
@@ -924,7 +917,7 @@ async function reportStep(step) {
   }
 }
 
-server.setRequestHandler(CallToolRequestSchema, async (request) => {
+async function callTool(request) {
   const { name, arguments: args } = request.params;
   const id = randomUUID();
   const title = toolTitles.get(name) || name;
@@ -942,16 +935,23 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     return { ...result, content: [{ type: "text", text: step.summary.text }, ...(result.content || [])] };
   }
   return result;
-});
-
-async function main() {
-  const transport = new StdioServerTransport();
-  await server.connect(transport);
-  // Log to stderr only — stdout is reserved for MCP protocol
-  process.stderr.write(`[lintaya MCP] server started, calling ${BASE_URL}\n`);
 }
 
-main().catch(e => {
-  process.stderr.write(`[lintaya MCP] fatal: ${e.message}\n`);
-  process.exit(1);
-});
+function buildServer() {
+  const server = new Server(
+    { name: "lintaya", title: "Lintaya", version: "1.0.0", icons: serverIcons(), websiteUrl: "https://lintaya.com" },
+    { capabilities: { tools: {} } }
+  );
+  server.setRequestHandler("tools/list", listTools);
+  server.setRequestHandler("tools/call", (request, ctx) => {
+    // Protocol 2026-07-28 names the client on every request; older ones only in the handshake.
+    clientName = ctx.mcpReq.envelope?.[CLIENT_INFO_META_KEY]?.name || server.getClientVersion()?.name || "";
+    return callTool(request);
+  });
+  return server;
+}
+
+// Serves both current agents and those still on a 2025 protocol.
+// Log to stderr only — stdout is reserved for MCP protocol
+serveStdio(buildServer, { onerror: e => process.stderr.write(`[lintaya MCP] ${e.message}\n`) });
+process.stderr.write(`[lintaya MCP] server started, calling ${BASE_URL}\n`);

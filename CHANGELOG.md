@@ -7,6 +7,13 @@ Semantic Versioning, beginning with prereleases before the first stable release.
 
 ## [Unreleased]
 
+### Changed
+
+- The MCP server now runs on version 2 of the MCP SDK. Agents that already use
+  the 2026-07-28 protocol can connect with it, and the ones on earlier
+  versions keep working as before. Run `npm install` in `server/` after
+  updating, then restart your agents.
+
 ## [0.1.0-beta.3] - 2026-12-23
 
 ### Added
