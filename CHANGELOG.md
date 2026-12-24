@@ -11,8 +11,8 @@ Semantic Versioning, beginning with prereleases before the first stable release.
 
 - The MCP server now runs on version 2 of the MCP SDK. Agents that already use
   the 2026-07-28 protocol can connect with it, and the ones on earlier
-  versions keep working as before. Run `npm install` in `server/` after
-  updating, then restart your agents.
+  versions keep working as before. After updating, stop Lintaya, run
+  `npm ci --ignore-scripts` in `server/`, and restart Lintaya and your agents.
 - The browser libraries in `vendor/` are now checked on GitHub: every file must
   match its recorded version, and a known vulnerability of moderate severity or
   higher fails the security checks. Dependabot does not watch that folder.
