@@ -3,7 +3,7 @@
 [English](RELEASE_PROCESS.md) | Español
 
 Estado: política para el primer repositorio público de Lintaya y releases
-posteriores. La versión candidata actual de producto es 0.1.0-beta.3.
+posteriores. La versión candidata actual de producto es 0.1.0-beta.4.
 
 ## Fuentes de versión
 

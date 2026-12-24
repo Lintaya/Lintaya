@@ -26,7 +26,7 @@ CLI y una API HTTP en una aplicación pequeña de Node.js.
 La aplicación se ejecuta localmente y conserva su estado en el servidor de
 Lintaya. No es un servicio alojado multi-tenant.
 
-> **Estado: pre-release (`0.1.0-beta.3`).** Las APIs públicas, contratos de
+> **Estado: pre-release (`0.1.0-beta.4`).** Las APIs públicas, contratos de
 > conectores, acciones y analizadores todavía están estabilizándose. No uses
 > esta beta con credenciales de producción que no hayas revisado.
 

@@ -7,6 +7,8 @@ Semantic Versioning, beginning with prereleases before the first stable release.
 
 ## [Unreleased]
 
+## [0.1.0-beta.4] - 2026-12-24
+
 ### Added
 
 - **Agents** is marked as Beta in the menu while its new parts are being tested.
