@@ -16,6 +16,9 @@ Semantic Versioning, beginning with prereleases before the first stable release.
 - The browser libraries in `vendor/` are now checked on GitHub: every file must
   match its recorded version, and a known vulnerability of moderate severity or
   higher fails the security checks. Dependabot does not watch that folder.
+- Updated Marked, which renders Markdown, from 12.0.2 to 18.4.4. Placeholders
+  with an underscore, such as `<LINTAYA_TOKEN>`, are now visible; the browser
+  used to take them for HTML tags.
 
 ### Security
 

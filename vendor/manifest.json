@@ -7,9 +7,9 @@
   },
   "marked.min.js": {
     "package": "marked",
-    "version": "12.0.2",
+    "version": "18.4.4",
     "notice": "Marked",
-    "integrity": "sha384-/TQbtLCAerC3jgaim+N78RZSDYV7ryeoBCVqTuzRrFec2akfBkHS7ACQ3PQhvMVi"
+    "integrity": "sha384-jNEnTuqSGgoM4cVRjeXME34uTqvv20hwdAqBzDjqmbTZwzOIJeKLFnuBpgC8yIYU"
   },
   "mermaid.min.js": {
     "package": "mermaid",
