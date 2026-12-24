@@ -75,3 +75,6 @@ docs/internal/
 
 # Scripts y ajustes locales de Codex: son de esta máquina (usan el token de desarrollo).
 .codex/
+
+# Public demo, built by scripts/build-demo.mjs
+dist-demo/

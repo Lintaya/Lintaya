@@ -15,5 +15,10 @@ working with no internet access, instead of loading from a CDN):
   - DOMPurify 3.5.2 — Copyright Cure53 and other contributors — Apache License 2.0 / Mozilla Public License 2.0
   - qrcode-generator 2.0.4 — Copyright Kazuhiko Arase — MIT License
 
+Fonts bundled only with the public demo, under demo/fonts/ (license text in
+demo/fonts/LICENSE):
+
+  - Geist and Geist Mono — Copyright 2024 The Geist Project Authors — SIL Open Font License 1.1
+
 Each retains its own license and copyright notice; none are modified from
 their published releases.

@@ -1,0 +1,26 @@
+@font-face { font-family: "Geist"; font-weight: 100 900; font-display: swap; src: url("fonts/geist-latin-wght-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Geist"; font-weight: 100 900; font-display: swap; src: url("fonts/geist-latin-ext-wght-normal.woff2") format("woff2"); unicode-range: U+0100-02BA, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C0; }
+@font-face { font-family: "Geist Mono"; font-weight: 100 900; font-display: swap; src: url("fonts/geist-mono-latin-wght-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Geist Mono"; font-weight: 100 900; font-display: swap; src: url("fonts/geist-mono-latin-ext-wght-normal.woff2") format("woff2"); unicode-range: U+0100-02BA, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C0; }
+
+/* The app sits below the bar. The transform makes #root the reference for the
+   app's own fixed panels, so none of them opens underneath it. */
+body { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
+#root { flex: 1; min-height: 0; height: auto; transform: translateZ(0); }
+#root .app-shell { height: 100% !important; }
+#root [role="menu"][style*="fixed"] { margin-top: calc(-1 * var(--demo-bar, 0px)); }
+
+.demo-bar { flex: none; display: flex; align-items: center; gap: 14px; padding: 9px 18px; background: #0f172a; color: #e2e8f0; font-size: 13.5px; }
+.demo-bar-mark { font: 600 11px var(--font-mono); letter-spacing: .06em; color: #67e8f9; white-space: nowrap; }
+.demo-bar-text { flex: 1; min-width: 0; }
+.demo-bar-watch, .demo-bar-install { display: inline-flex; align-items: center; min-height: 0; padding: 6px 12px; border: 1px solid transparent; border-radius: 8px; font: 600 12.5px var(--font-sans); white-space: nowrap; text-decoration: none; cursor: pointer; }
+.demo-bar-watch { background: transparent; border-color: #475569; color: #e2e8f0; }
+.demo-bar-watch:hover:enabled { border-color: #67e8f9; }
+.demo-bar-watch:disabled { opacity: .7; cursor: default; }
+.demo-bar-install { background: #0e7490; color: #fff; }
+.demo-bar-install:hover { background: #22d3ee; color: #0f172a; }
+@media (max-width: 800px) {
+  .demo-bar { flex-wrap: wrap; gap: 8px 10px; padding: 8px 12px; font-size: 12px; line-height: 1.35; }
+  .demo-bar-text { flex: 1 1 200px; }
+  .demo-bar-watch, .demo-bar-install { flex: 1; justify-content: center; min-height: 36px; padding: 6px 8px; font-size: 12px; }
+}

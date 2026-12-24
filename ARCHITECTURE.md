@@ -35,6 +35,7 @@ server/
 cli/                         Command-line HTTP client
 docs/                        User, contributor, architecture, and release docs
 scripts/                     Repository checks and release validation
+demo/                        Public browser-only demo: sample data and in-page API
 vendor/                      Locally vendored browser dependencies
 assets/                      Public brand and social assets
 ```
@@ -404,6 +405,7 @@ provider calls.
 |---|---|
 | Lintaya.html | PWA entry point and JSX load order. |
 | vendor/ | Locally vendored third-party scripts (see Frontend libraries above). |
+| demo/runtime.js | The public demo: the real routes over an in-memory store, closed by default. Built by scripts/build-demo.mjs. |
 | app/api.js | Browser API client and token handling. |
 | app/app.jsx | Shell, navigation, and final view composition. |
 | app/ai-chat.jsx | Provider-aware Assistant panel, tool proposals, and persistent resize UI. |

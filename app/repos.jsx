@@ -622,7 +622,7 @@ function RepoCard({ repo, providerLabel, onSelect, onClone, onLinkExisting, clon
 
       <div onClick={e => e.stopPropagation()} style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
         <button title={window.I18N.t("ui.repos.settings", "Repository settings")} style={miniBtn} onClick={() => onOpenSettings(repo)}>⚙</button>
-        <a href={repo.webUrl} target="_blank" rel="noreferrer" style={{ ...miniBtn, textDecoration: "none" }}>↗ {rt("repos.openIn", "Open in")} {providerLabel || PROVIDER_LABELS[repo.provider] || repo.provider}</a>
+        {repo.webUrl && <a href={repo.webUrl} target="_blank" rel="noreferrer" style={{ ...miniBtn, textDecoration: "none" }}>↗ {rt("repos.openIn", "Open in")} {providerLabel || PROVIDER_LABELS[repo.provider] || repo.provider}</a>}
         {isNetworkToolsLocal && (
           <button
             style={{

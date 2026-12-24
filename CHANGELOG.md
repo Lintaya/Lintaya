@@ -7,6 +7,13 @@ Semantic Versioning, beginning with prereleases before the first stable release.
 
 ## [Unreleased]
 
+### Added
+
+- A demo of Lintaya that runs entirely in the browser, with made-up data and a
+  simulated agent. `node scripts/build-demo.mjs` builds it into `dist-demo/`,
+  and `node scripts/serve-demo.mjs` shows it on your computer. It has no
+  server, vault, SSH or connection settings, and reloading starts it over.
+
 ### Changed
 
 - The MCP server now runs on version 2 of the MCP SDK. Agents that already use

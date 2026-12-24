@@ -35,6 +35,7 @@ server/
 cli/                         Command-line HTTP client
 docs/                        User, contributor, architecture, and release docs
 scripts/                     Repository checks and release validation
+demo/                        Public browser-only demo: sample data and in-page API
 vendor/                      Locally vendored browser dependencies
 assets/                      Public brand and social assets
 ```
@@ -416,6 +417,7 @@ conectores aportan sus últimos resultados guardados sin llamadas a proveedores.
 |---|---|
 | Lintaya.html | Entry point PWA y orden de carga JSX. |
 | vendor/ | Scripts de terceros vendorizados localmente (ver Librerías de frontend arriba). |
+| demo/runtime.js | El demo público: las rutas reales sobre un almacén en memoria, cerrado por defecto. Lo genera scripts/build-demo.mjs. |
 | app/api.js | Cliente API de navegador y manejo de token. |
 | app/app.jsx | Shell, navegación y composición final de vistas. |
 | app/ai-chat.jsx | Panel Assistant consciente del proveedor, propuestas de tools y resize persistente. |

@@ -55,6 +55,8 @@ const NAV_GROUPS = [
 
 // Keep version/build information separate from editable application settings.
 NAV_GROUPS.push({ id: "info", title: "Info", items: [{ id: "about", label: "Acerca de", icon: "about" }] });
+// The public demo (demo/runtime.js) leaves out the panes that need a server.
+NAV_GROUPS.forEach(group => { group.items = group.items.filter(item => !window.LINTAYA_DEMO?.hidden.includes(`settings:${item.id}`)); });
 const ALL_PANES = NAV_GROUPS.flatMap(g => g.items);
 
 function BuilderPane() {

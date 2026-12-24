@@ -20,6 +20,9 @@ const DEFAULT_PROFILE = { name: "Lintaya Demo", role: "Administrador" };
 // Llamadas → outlook, Correo → outlook-local, Repos <x> → x). It is the
 // server-side coreRoute of connectors.js, declared here because a build that
 // does not ship the connector publishes no module to derive it from.
+// The public demo (demo/runtime.js) leaves some sections out; a normal install
+// has no window.LINTAYA_DEMO and hides nothing.
+const demoHides = id => Boolean(window.LINTAYA_DEMO?.hidden.includes(id));
 const NAV_ROUTES = [
   { id: "home" }, { id: "block-catalog" }, { id: "vms", connectorOwned: true },
   { id: "containers", connectorOwned: true },
@@ -30,7 +33,7 @@ const NAV_ROUTES = [
   { id: "repos-bitbucket", connectorOwned: true },
   { id: "tags" }, { id: "sshlogs" }, { id: "approvals" }, { id: "agents" },
   { id: "calls", connectorOwned: true }, { id: "correo", connectorOwned: true },
-];
+].filter(route => !demoHides(route.id));
 // settings.jsx loads before this file, so it reads the registry at render time
 // rather than at module scope.
 window.NAV_ROUTES = NAV_ROUTES;
@@ -65,7 +68,7 @@ window.SIDEBAR_NAV_GROUPS = SIDEBAR_NAV_GROUPS;
 // "ssh" is reachable (Devices/VMs/Containers sub-items, VMs' "Open workspace"
 // banner) without being its own sidebar nav entry — same situation
 // documentation/settings/module-builder were already in.
-const KNOWN_ROUTE_IDS = new Set([...NAV_ROUTES.map(r => r.id), "documentation", "settings", "module-builder", "ssh"]);
+const KNOWN_ROUTE_IDS = new Set([...NAV_ROUTES.map(r => r.id), ...["documentation", "settings", "module-builder", "ssh"].filter(id => !demoHides(id))]);
 function isKnownRoute(route, connectorModules = [], activeModulePages = [], activeDashboards = []) {
   return KNOWN_ROUTE_IDS.has(route)
     || connectorModules.some(module => module.route === route)
@@ -185,7 +188,8 @@ function BottomNav({ route, setRoute, connectorModules = [] }) {
     { id: "passwords", label: t("nav.passwords.label"), icon: ICONS.passwords },
     { id: "containers", label: t("nav.containers.label"), icon: ICONS.containers },
     { id: "connectors", label: t("nav.connectors.label"), icon: ICONS.connectors },
-  ].filter(item => !connectorOwned.has(item.id) || published.has(item.id)).slice(0, 4);
+    ...(window.LINTAYA_DEMO ? [["dashboards", ICONS.boards], ["approvals", ICONS.shield]].map(([id, icon]) => ({ id, label: t(`nav.${id}.label`), icon })) : []),
+  ].filter(item => !demoHides(item.id) && (!connectorOwned.has(item.id) || published.has(item.id))).slice(0, 4);
   return (
     <nav aria-label={t("shell.primaryNav")} style={{
       position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 40,
@@ -868,7 +872,7 @@ function App() {
     const list = [
       ...NAV_ROUTES.filter(item => !item.connectorOwned || coreModules.has(item.id))
         .map(item => ({ id: item.id, title: coreModules.get(item.id)?.label || t(`nav.${item.id}.label`, item.id), type: "module" })),
-      ...["documentation", "settings"].map(id => ({ id, title: t(`nav.${id}.label`, id), type: "module" })),
+      ...["documentation", "settings"].filter(id => !demoHides(id)).map(id => ({ id, title: t(`nav.${id}.label`, id), type: "module" })),
       ...availableModules.filter(module => module.connectorId !== module.connectorType)
         .map(module => ({ id: module.route, title: module.label, type: "module" })),
       ...activeModulePages.map(page => ({ id: `page:${page.id}`, title: page.title, type: "board" })),
@@ -1268,7 +1272,7 @@ function App() {
       {/* Persistent, route-independent approval alert. Toasts are useful for
           momentary feedback, but a human-gated destructive action must stay
           discoverable until it is actually resolved. */}
-      {pendingApprovalCount > 0 && hasUndismissedPendingApprovals && route !== "approvals" && (
+      {pendingApprovalCount > 0 && hasUndismissedPendingApprovals && route !== "approvals" && !demoHides("approval-alert") && (
         <div
           role="status"
           aria-live="polite"
@@ -1457,7 +1461,7 @@ function App() {
 
       {/* AI Assistant — launcher solo cuando está cerrado */}
       {window.HumanApprovalDialog && <window.HumanApprovalDialog />}
-      {!chatOpen && <AILauncher onClick={() => setChatOpen(true)} isMobile={isMobile} />}
+      {!chatOpen && !demoHides("assistant") && <AILauncher onClick={() => setChatOpen(true)} isMobile={isMobile} />}
       <AIChat open={chatOpen} onClose={() => setChatOpen(false)} isMobile={isMobile} onOpenSettings={() => setRoute("settings")} />
 
       {/* Live steps of an external agent (MCP), beside its own transcript. Live build
@@ -2152,13 +2156,13 @@ function Sidebar({ route, setRoute, onOpenCmd, onClose, style, dark = false, hid
               <div style={{ fontSize: 12.5, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{profileName}</div>
               <div style={{ fontSize: 10.5, color: "var(--muted-fg)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{profileRole}</div>
             </div>
-            <button
+            {!demoHides("documentation") && <button
               onClick={() => setRoute("documentation")}
               style={{ background: route === "documentation" ? "color-mix(in srgb, var(--accent) 10%, var(--surface))" : "none", border: 0, cursor: "pointer", color: route === "documentation" ? "var(--accent)" : "var(--muted-fg)", padding: 4, borderRadius: 5 }}
               title={t("nav.documentation.label")}
             >
               {ICONS.documentation}
-            </button>
+            </button>}
             <button
               onClick={() => setRoute("settings")}
               style={{ background: route === "settings" ? "color-mix(in srgb, var(--accent) 10%, var(--surface))" : "none", border: 0, cursor: "pointer", color: route === "settings" ? "var(--accent)" : "var(--muted-fg)", padding: 4, borderRadius: 5 }}

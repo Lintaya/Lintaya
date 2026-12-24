@@ -43,6 +43,9 @@ jobs:
       - name: Check vendored browser libraries
         run: node scripts/check-vendor.mjs
 
+      - name: Build the public demo and check what it contains
+        run: node --test scripts/build-demo.test.mjs
+
       - name: Verify migrated bilingual documentation
         run: node scripts/verify-translation-pairing.mjs --recorded
 
