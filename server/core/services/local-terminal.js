@@ -87,6 +87,8 @@ function createLocalTerminal({
     return session;
   }
 
+  const holds = (id, key) => Boolean(session && session.id === id && typeof key === "string" && crypto.timingSafeEqual(digest(key), session.keyDigest));
+
   function newKey(target) {
     const key = crypto.randomBytes(32).toString("base64url");
     target.keyDigest = digest(key);
@@ -155,8 +157,8 @@ function createLocalTerminal({
 
   // `ws` has said nothing we trust yet: this checks the key it presents.
   function connect(ws, { id, key, cols, rows } = {}) {
+    if (!enabled || !holds(id, key)) return false;
     const target = session;
-    if (!enabled || !target || target.id !== id || !crypto.timingSafeEqual(digest(key), target.keyDigest)) return false;
     const size = [clamp(cols, 20, 500, 80), clamp(rows, 5, 200, 24)];
     const previous = target.client;
     clearTimeout(target.timer);
@@ -190,7 +192,7 @@ function createLocalTerminal({
     isAvailable: () => enabled && Boolean(driver()),
     current: describe,
     home,
-    open, attach, connect,
+    open, attach, connect, holds,
     close(id) { end(find(id), { type: "closed" }); },
     shutdown() { if (session) end(session, { type: "closed" }); },
   };

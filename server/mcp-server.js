@@ -799,7 +799,7 @@ async function handleDraftSources({ connectorId }) {
 
 // ── Assignments ──────────────────────────────────────────────────────────────
 async function handleAssignmentTake() {
-  const { assignment, paused } = await apiRequest("POST", "/api/assignments/take", { session: SESSION_ID, client: clientName });
+  const { assignment, paused } = await apiRequest("POST", "/api/assignments/take", { session: ASSIGNMENT_SESSION, client: clientName });
   if (!assignment) {
     return json({ assignment: null, message: paused ? "The user paused assignments in Lintaya. Do not take work until they resume them." : "There are no assignments waiting for you." });
   }
@@ -818,7 +818,7 @@ async function handleAssignmentTake() {
 async function handleAssignmentReport({ id, links }, kinds, kind, text) {
   if (!id) return err("id is required.");
   if (!kinds.includes(kind)) return err(`Expected one of: ${kinds.join(", ")}.`);
-  const { assignment } = await apiRequest("POST", `/api/assignments/${apiPathSegment(id)}/report`, { session: SESSION_ID, kind, text, ...(links ? { links } : {}) });
+  const { assignment } = await apiRequest("POST", `/api/assignments/${apiPathSegment(id)}/report`, { session: ASSIGNMENT_SESSION, kind, text, ...(links ? { links } : {}) });
   return json({ id: assignment.id, status: assignment.status });
 }
 
@@ -940,6 +940,9 @@ async function listTools() {
 // tool's arguments or its data.
 let toolTitles = new Map();
 const SESSION_ID = randomUUID();
+// What proves this process holds an assignment. Not SESSION_ID: that one is
+// published in the activity feed, where another agent could read and reuse it.
+const ASSIGNMENT_SESSION = randomUUID();
 
 function countOf(data) {
   if (Array.isArray(data)) return data.length;

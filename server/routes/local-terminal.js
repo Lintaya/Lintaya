@@ -1,8 +1,9 @@
 // Agents → Terminal: a shell on this computer (core/services/local-terminal.js).
 //
 // Opening it, or getting back into it from a page that lost its key, asks for
-// the approval password. Closing it only takes access away, so it just refuses
-// agents. Every route but the status needs a browser on this same computer.
+// the approval password. So does closing it, because that stops the work going
+// on inside, except from the page that has it open, which shows its key. Every
+// route but the status needs a browser on this same computer.
 const { WebSocketServer } = require("ws");
 const { AppError } = require("../core/errors");
 
@@ -37,7 +38,7 @@ function registerLocalTerminalRoutes({ app, httpServer, requireAuth, localTermin
     if (!isLocalRequest(req)) return refuse(res, req, "TERMINAL_NOT_LOCAL", "The terminal only opens from the computer Lintaya runs on.");
     next();
   };
-  const notAgent = (req, res, next) => (req.get("X-Actor") ? sendAppError(res, AppError.forbidden("terminal-requires-human"), req) : next());
+  const holderOrHuman = (req, res, next) => (!req.get("X-Actor") && localTerminal.holds(req.params.id, req.get("X-Terminal-Key")) ? next() : human(req, res, next));
   const audit = action => auditActivity({ provider: "terminal", action });
   const answerWith = handler => (req, res) => {
     try { handler(req, res); } catch (err) { sendAppError(res, err, req); }
@@ -58,7 +59,7 @@ function registerLocalTerminalRoutes({ app, httpServer, requireAuth, localTermin
   app.post("/api/terminal/session/:id/attach", requireAuth, reachable, human, audit("Volver a la terminal"), answerWith((req, res) => {
     res.json({ ok: true, session: localTerminal.attach(req.params.id) });
   }));
-  app.delete("/api/terminal/session/:id", requireAuth, reachable, notAgent, audit("Cerrar terminal"), answerWith((req, res) => {
+  app.delete("/api/terminal/session/:id", requireAuth, reachable, holderOrHuman, audit("Cerrar terminal"), answerWith((req, res) => {
     localTerminal.close(req.params.id);
     res.json({ ok: true });
   }));

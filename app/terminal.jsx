@@ -123,7 +123,9 @@
       keep({ id: opened.id, key: opened.key, cwd: opened.cwd });
     });
     const close = () => run(async () => {
-      await window.HQ_API.request(`/api/terminal/session/${(session || status.session).id}`, { method: "DELETE" });
+      const path = `/api/terminal/session/${(session || status.session).id}`;
+      if (session) await window.HQ_API.request(path, { method: "DELETE", headers: { "X-Terminal-Key": session.key } });
+      else await window.HQ_API.approvalRequest(path, { method: "DELETE" });
       keep(null);
       await load();
     });

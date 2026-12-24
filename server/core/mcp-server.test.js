@@ -257,6 +257,7 @@ test("MCP serves the 2026-07-28 protocol and still names the agent in the activi
 test("MCP assignment tools carry the agent's session and never offer the person's side", async () => {
   const requests = [];
   let taken = { assignment: null, held: false, paused: true };
+  const published = [];
   const events = [{ type: "created", text: null }, { type: "question", text: "Which branch?" }, { type: "answer", text: "main" }];
   const fakeServer = http.createServer((req, res) => {
     const chunks = [];
@@ -264,6 +265,7 @@ test("MCP assignment tools carry the agent's session and never offer the person'
     req.on("end", () => {
       const body = Buffer.concat(chunks).toString("utf8");
       res.setHeader("Content-Type", "application/json");
+      if (req.url === "/api/agent-activity") published.push(body);
       if (!req.url.startsWith("/api/assignments")) return res.end("[]");
       requests.push({ method: req.method, url: req.url, actor: req.headers["x-actor"], body: JSON.parse(body) });
       if (req.url === "/api/assignments/take") return res.end(JSON.stringify(taken));
@@ -301,6 +303,9 @@ test("MCP assignment tools carry the agent's session and never offer the person'
     const sent = requests.at(-1);
     assert.deepEqual([sent.url, sent.actor, sent.body.kind, sent.body.text, sent.body.links], ["/api/assignments/a-1/report", "mcp", "done", "Fixed", ["https://example.com"]]);
     assert.equal(sent.body.session, requests[0].body.session, "one process, one session");
+    // Whoever knows the session holds the assignment, and any agent reads the feed.
+    assert.ok(published.length > 0);
+    assert.equal(published.join().includes(sent.body.session), false, "the session stays out of the activity feed");
     assert.equal(requests[0].body.client, "qoder");
 
     const count = requests.length;

@@ -64,14 +64,19 @@ test("opening needs the approval password, and an agent never can", async t => {
   assert.deepEqual(actions, []);
   const opened = await call("POST", "/api/terminal/session", { body, ...approval });
   assert.equal(opened.status, 201);
-  const { id } = opened.body.session;
+  const { id, key } = opened.body.session;
   assert.equal((await call("POST", `/api/terminal/session/${id}/attach`)).status, 403);
-  assert.equal((await call("DELETE", `/api/terminal/session/${id}`, { "x-actor": "mcp" })).status, 403);
+  // The token alone, with or without saying who it is, cannot stop the work.
+  for (const headers of [{}, { "x-actor": "mcp" }, { "x-terminal-key": "guess" }, { "x-actor": "mcp", "x-terminal-key": key }]) {
+    assert.equal((await call("DELETE", `/api/terminal/session/${id}`, headers)).status, 403, JSON.stringify(headers));
+  }
   assert.equal((await call("GET", "/api/terminal", { "x-actor": "mcp" })).body.session, undefined);
   const status = (await call("GET", "/api/terminal")).body;
   assert.deepEqual([status.session.id, "key" in status.session], [id, false]);
-  assert.equal((await call("DELETE", `/api/terminal/session/${id}`)).status, 200);
-  assert.deepEqual(actions, ["Abrir terminal", "Cerrar terminal"]);
+  assert.equal((await call("DELETE", `/api/terminal/session/${id}`, { "x-terminal-key": key })).status, 200, "the page that has it open");
+  const again = (await call("POST", "/api/terminal/session", { body, ...approval })).body.session;
+  assert.equal((await call("DELETE", `/api/terminal/session/${again.id}`, approval)).status, 200, "a person with the password");
+  assert.deepEqual(actions, ["Abrir terminal", "Cerrar terminal", "Abrir terminal", "Cerrar terminal"]);
 });
 
 test("only a browser on this computer gets through, even with the password", async t => {
