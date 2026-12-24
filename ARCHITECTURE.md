@@ -131,10 +131,10 @@ access. See NOTICE for their licenses.
 | Library | Version | Purpose |
 |---|---|---|
 | React / React DOM | 18.3.1 | UI runtime |
-| Babel Standalone | 7.29.0 | In-browser JSX transpilation |
+| Babel Standalone | 7.29.21 | In-browser JSX transpilation |
 | Marked | 12.0.2 | Markdown rendering |
 | Mermaid | 10.9.8 | Diagram rendering for Mermaid fences |
-| DOMPurify | 3.1.6 | Sanitizes Block Builder "content" blocks before dangerouslySetInnerHTML |
+| DOMPurify | 3.5.2 | Sanitizes Block Builder "content" blocks before dangerouslySetInnerHTML |
 
 ## Main boundaries
 

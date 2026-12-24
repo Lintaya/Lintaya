@@ -83,6 +83,22 @@ jobs:
         shell: bash
         run: node ../scripts/check-npm-audit.mjs npm-audit.json
 
+  vendor-audit:
+    name: Vendored browser libraries
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Check known vulnerabilities
+        run: node scripts/check-vendor.mjs --advisories
+
   sbom:
     name: SBOM
     runs-on: ubuntu-latest

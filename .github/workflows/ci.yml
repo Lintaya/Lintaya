@@ -40,6 +40,9 @@ jobs:
       - name: Check AI-readable surfaces
         run: node scripts/check-ai-readability.mjs
 
+      - name: Check vendored browser libraries
+        run: node scripts/check-vendor.mjs
+
       - name: Verify migrated bilingual documentation
         run: node scripts/verify-translation-pairing.mjs --recorded
 

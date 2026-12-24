@@ -134,8 +134,11 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // JSX/JS app files — network-first so edits are picked up immediately
-  if (url.pathname.startsWith("/app/") || url.pathname.endsWith(".jsx") || url.pathname.endsWith(".js")) {
+  // The page and its JSX/JS — network-first so edits are picked up immediately.
+  // The page has to match its scripts: a cached one still asks for the previous
+  // vendor/ hashes, the browser blocks the new files, and the screen stays blank.
+  const isPage = event.request.mode === "navigate";
+  if (isPage || url.pathname.startsWith("/app/") || url.pathname.endsWith(".jsx") || url.pathname.endsWith(".js")) {
     event.respondWith(
       fetch(event.request).then((res) => {
         if (res.ok) {
@@ -143,7 +146,9 @@ self.addEventListener("fetch", (event) => {
           caches.open(STATIC_CACHE).then((c) => c.put(event.request, copy));
         }
         return res;
-      }).catch(() => caches.match(event.request))
+      }).catch(() => caches.match(event.request).then((cached) =>
+        cached || (isPage ? caches.match("./Lintaya.html") : Response.error())
+      ))
     );
     return;
   }

@@ -13,6 +13,21 @@ Semantic Versioning, beginning with prereleases before the first stable release.
   the 2026-07-28 protocol can connect with it, and the ones on earlier
   versions keep working as before. Run `npm install` in `server/` after
   updating, then restart your agents.
+- The browser libraries in `vendor/` are now checked on GitHub: every file must
+  match its recorded version, and a known vulnerability of moderate severity or
+  higher fails the security checks. Dependabot does not watch that folder.
+
+### Security
+
+- Updated DOMPurify, which cleans the HTML of blocks and emails, from 3.1.6 to
+  3.5.2. The old version had 25 published advisories; most concern options
+  Lintaya does not use.
+
+### Fixed
+
+- An open Lintaya no longer comes up blank after an update that changes a
+  browser library. The browser kept showing the previous page, which refuses the
+  new files. This update is the last one that may need one manual reload.
 
 ## [0.1.0-beta.3] - 2026-12-23
 

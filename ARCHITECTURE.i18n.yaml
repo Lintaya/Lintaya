@@ -2,5 +2,5 @@
 # After confirming both documents say the same thing, refresh with:
 # node scripts/verify-translation-pairing.mjs --write ARCHITECTURE.md
 
-ARCHITECTURE.md: 4485da894d8d997c91f24e6144c70de95ed9edef
-ARCHITECTURE.es.md: 4b20ded685620d9aeed8a3ec427b8fd1af970b97
+ARCHITECTURE.md: 23bf08da147a67be7d4406e53c2d6ac073d79d5c
+ARCHITECTURE.es.md: c1ef709755ce443964233f59375ee335d35c66d6

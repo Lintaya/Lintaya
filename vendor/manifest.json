@@ -1,0 +1,44 @@
+{
+  "babel.min.js": {
+    "package": "@babel/standalone",
+    "version": "7.29.21",
+    "notice": "Babel Standalone",
+    "integrity": "sha384-vkL1ecv84ta94YFcpP/5DTvtKSQDpzbXR3fvB4YSX4A7ogfR5lyBoG9AGbfr6NlR"
+  },
+  "marked.min.js": {
+    "package": "marked",
+    "version": "12.0.2",
+    "notice": "Marked",
+    "integrity": "sha384-/TQbtLCAerC3jgaim+N78RZSDYV7ryeoBCVqTuzRrFec2akfBkHS7ACQ3PQhvMVi"
+  },
+  "mermaid.min.js": {
+    "package": "mermaid",
+    "version": "10.9.8",
+    "notice": "Mermaid",
+    "integrity": "sha384-N3QqR/7q+xm3BGX+CBbNI8AUmRRqcsDzToy+0z1NLDI0QmTKW8zvwLvqulJgk3dP"
+  },
+  "purify.min.js": {
+    "package": "dompurify",
+    "version": "3.5.2",
+    "notice": "DOMPurify",
+    "integrity": "sha384-Zde7GXYEqivtf6MDEdlJYlSvFw8HvMuFNe97MxA/ZaALvsMNSB/+vUheqcIZyTlL"
+  },
+  "qrcode-generator.js": {
+    "package": "qrcode-generator",
+    "version": "2.0.4",
+    "notice": "qrcode-generator",
+    "integrity": "sha384-e9EFD6BGC90bkW9aDV5xbbBfzwN7G8YImHao2lfLVKV/hPB0E0go+H3I64h7oHtA"
+  },
+  "react-dom.development.js": {
+    "package": "react-dom",
+    "version": "18.3.1",
+    "notice": "React & React DOM",
+    "integrity": "sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm"
+  },
+  "react.development.js": {
+    "package": "react",
+    "version": "18.3.1",
+    "notice": "React & React DOM",
+    "integrity": "sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L"
+  }
+}
