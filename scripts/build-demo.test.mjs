@@ -41,9 +41,11 @@ function open(locale) {
 }
 
 test("publishes the app and nothing else", () => {
-  assert.deepEqual(files.filter(file => !/^(?:index\.html|demo\.(?:js|css)|LICENSE|NOTICE|(?:app|vendor)\/[\w.-]+\.js|fonts\/[\w.-]+|assets\/(?:brand|agents|connectors)\/[\w.-]+|icons\/[\w.-]+)$/.test(file)), []);
+  assert.deepEqual(files.filter(file => !/^(?:index\.html|demo\.(?:js|css)|(?:LICENSE|NOTICE)\.txt|(?:app|vendor)\/[\w.-]+\.js|fonts\/[\w.-]+|assets\/(?:brand|agents|connectors)\/[\w.-]+|icons\/[\w.-]+)$/.test(file)), []);
   assert.deepEqual(modules.filter(id => /^server\/connectors/.test(id)), ["server/connectors/registry.js"], "the registry is a stand-in; no connector may come with it");
   assert.ok(!files.includes("sw.js") && !files.some(file => file.includes("babel")));
+  for (const path of ["LICENSE.txt", "NOTICE.txt", "fonts/LICENSE.txt"]) assert.ok(files.includes(path), `${path} must be published`);
+  assert.deepEqual(files.filter(file => !extname(file)), [], "a host would take it for a folder");
 });
 
 test("the page loads only its own files and forbids the rest", () => {

@@ -2,7 +2,7 @@
 // server. The app is the real one, with its .jsx compiled ahead of time; /api is
 // answered in the page by demo/runtime.js. Only what is listed here is copied.
 //   node scripts/build-demo.mjs
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, posix, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -79,7 +79,10 @@ export function buildDemo(out = join(root, "dist-demo")) {
   }
   copy("demo/demo.css", "demo.css");
   copy("demo/fonts", "fonts");
-  for (const path of ["assets/brand", "assets/agents", "assets/connectors", "icons", "LICENSE", "NOTICE"]) copy(path);
+  for (const path of ["assets/brand", "assets/agents", "assets/connectors", "icons"]) copy(path);
+  // Static hosts take a path with no extension for a folder.
+  renameSync(join(out, "fonts/LICENSE"), join(out, "fonts/LICENSE.txt"));
+  for (const path of ["LICENSE", "NOTICE"]) copy(path, `${path}.txt`);
   return { out, modules: ids };
 }
 
