@@ -43,7 +43,7 @@ llamada de acción cruda (resúmenes derivados, filtrado). Las `vcenter_` necesi
 el conector de vCenter, que se instala aparte:
 
 ```text
-repo_runtimes            estado de Play y registros recientes de los repos locales
+repo_runtimes            local repository Play status and recent logs
 vcenter_summary          vms/hosts/clusters/datastores counts, last sync
 vcenter_list_vms         filter by power state, env, name
 vcenter_find_vm          look up one VM by name

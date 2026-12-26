@@ -2,5 +2,5 @@
 # After confirming both documents say the same thing, refresh with:
 # node scripts/verify-translation-pairing.mjs --write docs/connectors/README.md
 
-docs/connectors/README.md: f2f3124cb192e332c49d374d5fcf82ba18dc7ca9
-docs/connectors/README.es.md: a2bec56d4c5da4279217ed6369275a04b27d17a3
+docs/connectors/README.md: 16deda3655867c4c38963e98b281536e2184d957
+docs/connectors/README.es.md: 9628aaa8e9d1588b43aa81cf9dcf0cb0a2cab61b
