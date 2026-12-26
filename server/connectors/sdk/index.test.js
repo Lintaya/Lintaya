@@ -22,6 +22,7 @@ test("Connector SDK exposes a frozen, explicit service boundary", () => {
     "redactText",
     "registerBlockRoute",
     "requestJson",
+    "shellEnv",
   ]);
   for (const service of Object.values(sdk)) assert.equal(typeof service, "function");
 });

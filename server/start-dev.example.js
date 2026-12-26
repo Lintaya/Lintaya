@@ -23,6 +23,7 @@ process.env.PORT          = process.env.PORT          || "3000";
 // Turns on Agents → Terminal: a shell on this computer, opened with the
 // approval password and only from localhost. Off unless set to "1".
 // process.env.LINTAYA_LOCAL_TERMINAL = "1";
+// process.env.LINTAYA_HERDR_CONTROL = "1";
 
 // Only needed when VAULT_MODE=bitwarden:
 process.env.BW_CLIENTID     = process.env.BW_CLIENTID     || "user.xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx";

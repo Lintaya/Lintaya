@@ -99,6 +99,7 @@ function registerConnectorsRoutes({
       const configured = c.id === "vcenter"  ? !!cfg?.host
                        : c.id === "bw"      ? !!cfg?.serverUrl
                        : c.id === "plane"   ? !!cfg?.apiKey
+                       : c.id === "herdr"   ? cfg?.enabled === true
                        // No credentials to store — it drives whichever account
                        // is already signed into the local Outlook desktop app.
                        : c.id === "outlook-local" ? true
@@ -146,7 +147,7 @@ function registerConnectorsRoutes({
         // entry yet) don't need a backfill. Disabling only pulls a connection
         // out of the auto-sync scheduler (see runAutoSyncTarget in server.js)
         // — it stays visible here and Test/Sync still work manually.
-        enabled: enabledMap[c.id] !== false,
+        enabled: c.id === "herdr" ? configured : enabledMap[c.id] !== false,
         name: nameMap[c.id] || c.name,
       };
     });

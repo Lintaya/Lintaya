@@ -51,7 +51,8 @@ state, and synchronization under the control of the local server.
 ## What you can do
 
 - Connect GitHub, GitLab, Bitbucket, Outline, Plane, Portainer, Bitwarden,
-  Cloudflare, or LinkedIn.
+  Cloudflare, LinkedIn, or [Herdr](server/connectors/community/herdr/README.md).
+- Enable Herdr in Connectors to see open local agents in Agents → Activity.
 - Organize synchronized information in Blocks, Boards, and Dashboards.
 - Use connector-owned modules such as repositories, containers, and passwords
   when the corresponding connection is configured.

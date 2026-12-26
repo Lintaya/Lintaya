@@ -51,7 +51,8 @@ servidor local conserva el control sobre credenciales, estado y sincronización.
 ## Qué puedes hacer
 
 - Conectar GitHub, GitLab, Bitbucket, Outline, Plane, Portainer, Bitwarden,
-  Cloudflare o LinkedIn.
+  Cloudflare, LinkedIn o [Herdr](server/connectors/community/herdr/README.es.md).
+- Activar Herdr en Conectores para ver los agentes locales abiertos en Agentes → Actividad.
 - Organizar información sincronizada en Blocks, Boards y Dashboards.
 - Usar módulos de conectores como repositorios, contenedores y contraseñas
   cuando la conexión correspondiente esté configurada.

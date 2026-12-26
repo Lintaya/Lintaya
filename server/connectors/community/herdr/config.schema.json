@@ -1,0 +1,9 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lintaya.dev/schemas/connectors/herdr-config-v1.json",
+  "title": "Herdr",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["enabled"],
+  "properties": { "enabled": { "type": "boolean", "default": false, "title": "Show open agents" } }
+}

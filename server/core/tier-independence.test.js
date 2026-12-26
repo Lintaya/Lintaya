@@ -79,7 +79,8 @@ test("every action registers from a community-only manifest set", () => {
 test("scheduled sync survives a tier being absent", () => {
   const targets = listAutoSyncTargets(communityOnly());
 
-  assert.equal(targets.length, communityOnly().size);
+  const scheduled = [...communityOnly().values()].filter(manifest => manifest.autoSync?.enabled !== false);
+  assert.equal(targets.length, scheduled.length);
   assert.ok(!targets.some(target => target.id === "vcenter"));
   assert.ok(targets.some(target => target.id === "github"));
 });

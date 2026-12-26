@@ -39,6 +39,8 @@ const STATIC_ASSETS = [
   "./app/agent-activity.jsx",
   "./app/assignments.jsx",
   "./app/terminal.jsx",
+  "./app/herdr-chat.jsx",
+  "./app/herdr-agents.jsx",
   "./app/agents.jsx",
   "./app/screen-control.jsx",
   "./app/agent-icon.jsx",
@@ -104,6 +106,8 @@ self.addEventListener("fetch", (event) => {
   // An event stream never ends, so caching a copy of it would never finish
   // either. Leave it to the browser.
   if (url.pathname === "/api/screen/events") return;
+  // Agent screens are private even when the network is offline.
+  if (url.pathname.startsWith("/api/connectors/herdr/agents")) return;
 
   // /api/* — network-first con fallback al cache (datos en vivo)
   if (url.pathname.startsWith("/api/")) {

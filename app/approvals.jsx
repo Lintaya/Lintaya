@@ -219,7 +219,7 @@ function HumanApprovalDialog() {
     <div style={{ position: "fixed", inset: 0, zIndex: 1300, display: "grid", placeItems: "center", padding: 20, background: "rgba(15,23,42,.48)" }}>
       <div role="dialog" aria-modal="true" aria-labelledby="human-approval-title" style={{ width: "min(430px, 100%)", border: "1px solid var(--border)", borderRadius: 10, background: "var(--surface)", boxShadow: "0 18px 50px -18px rgba(0,0,0,.5)", padding: 20 }}>
         <h2 id="human-approval-title" style={{ margin: 0, fontSize: 17, fontWeight: 650 }}>{t("approvals.dialog.title", "Human approval required")}</h2>
-        <p style={{ margin: "8px 0 16px", color: "var(--muted-fg)", fontSize: 12.5 }}>{t("approvals.dialog.help", "Approving actions, sending assignments to an agent, opening the terminal and exporting or restoring backups need the approval password. It stays valid for 15 minutes in this tab.")}</p>
+        <p style={{ margin: "8px 0 16px", color: "var(--muted-fg)", fontSize: 12.5 }}>{t("approvals.dialog.help", "Approving actions, sending assignments or messages to an agent, opening the terminal and exporting or restoring backups need the approval password. It stays valid for 15 minutes in this tab.")}</p>
         {status && !status.configured ? (
           <div style={{ padding: 12, borderRadius: 7, background: "var(--muted)", fontSize: 12.5 }}>
             <div>{t("approvals.dialog.notConfigured", "No approval password is configured on this server.")}</div>

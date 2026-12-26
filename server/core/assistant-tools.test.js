@@ -260,3 +260,25 @@ test("list_custom_blocks tells the model what a QR is without sending what it en
   ]);
   assert.ok(!JSON.stringify(listed).includes("secreto-de-red"));
 });
+
+test("Herdr tools reach the Assistant only while the connector is enabled, and only as reads", async () => {
+  const { assistantToolDefs, TOOL_DEFS, isWriteTool } = require("./assistant-tools");
+  let config = null;
+  const calls = [];
+  const ctx = { kvGet: key => key === "connector-config-herdr" ? { value: config } : null,
+    executeAction: async call => { calls.push(call); return { ok: true, result: { agents: [] } }; } };
+  const names = () => assistantToolDefs(ctx).map(def => def.name).filter(name => name.startsWith("herdr"));
+  for (const value of [null, { enabled: false }]) {
+    config = value;
+    assert.deepEqual(names(), []);
+    await assert.rejects(async () => runReadTool("herdr_agents", {}, ctx), /connector-not-enabled/);
+  }
+  assert.equal(calls.length, 0);
+  config = { enabled: true };
+  assert.deepEqual(names(), ["herdr_agents", "herdr_guide"]);
+  assert.ok(names().every(name => !isWriteTool(name) && !TOOL_DEFS.some(def => def.name === name)));
+  assert.deepEqual(await runReadTool("herdr_agents", null, ctx), { agents: [] });
+  await runReadTool("herdr_guide", { command: "run" }, ctx);
+  assert.deepEqual(calls.map(c => [c.connectionId, c.actionId, c.input, c.actor]),
+    [["herdr", "sync", {}, "assistant"], ["herdr", "guide", { command: "run" }, "assistant"]]);
+});

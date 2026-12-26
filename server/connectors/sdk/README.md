@@ -16,6 +16,7 @@ Current capabilities:
   `server/core/services/secret-store.js`).
 - Public configuration views that expose secret presence, never secret values.
 - Connector log redaction using the active credential values.
+- `shellEnv(env)` removes Lintaya's private settings from the environment passed to local tools.
 - `guardAsyncRoute()` — wraps an async connector route handler so a thrown
   `vault-locked` (or any other synchronous throw before the handler's own
   try/catch, most commonly from `store.getConfig()`/`setConfig()` under

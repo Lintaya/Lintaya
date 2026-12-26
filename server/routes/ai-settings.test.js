@@ -43,6 +43,7 @@ function setup({ config = {}, kvSeed = {} } = {}) {
     AppError, sendAppError,
     config: env,
     approvalStore,
+    executeAction: async ({ connectionId, actionId }) => ({ ok: true, result: { from: `${connectionId}.${actionId}` } }),
   });
   // Assistant write-tool proposals resolve through the same /api/approvals
   // endpoints as connector destructive actions — mounted here so tests can
@@ -631,4 +632,68 @@ test("ai health says unknown, not live, for a provider it cannot probe", async (
   const response = await request(app, "GET", "/api/settings/ai/health", { headers: { authorization: "Bearer test-token" } });
   assert.equal(response.json().status, "unknown");
   assert.equal(response.json().detail, "not-probeable");
+});
+
+async function chatWith(config, reply) {
+  const calls = [];
+  const realFetch = global.fetch;
+  global.fetch = async (url, opts = {}) => {
+    if (!opts.body) return new Response("{}", { status: 200 });
+    calls.push(JSON.parse(opts.body));
+    return reply(calls.length, String(url));
+  };
+  const env = setup({ kvSeed: { "ai-config": config, "connector-config-herdr": { enabled: true } } });
+  try {
+    const res = await request(env.app, "POST", "/api/chat", {
+      headers: env.headers, body: { messages: [{ role: "user", content: "hola" }], system: "base" },
+    });
+    return { calls, events: res.text.trim().split("\n\n").map(e => JSON.parse(e.replace(/^data: /, ""))) };
+  } finally {
+    global.fetch = realFetch;
+    env.close();
+  }
+}
+const sse = (...chunks) => new Response(sseStream(chunks.map(c => `${c.type ? `event: ${c.type}\n` : ""}data: ${JSON.stringify(c)}\n\n`)),
+  { status: 200, headers: { "content-type": "text/event-stream" } });
+const openAICalls = names => sse({ choices: [{ delta: { tool_calls: names.map((name, index) => ({ index, id: `c${index}`, function: { name, arguments: "{}" } })) } }] });
+const anthropic = blocks => sse(
+  { type: "message_start", message: { id: "m", type: "message", role: "assistant", model: "x", content: [], stop_reason: null, usage: { input_tokens: 1, output_tokens: 1 } } },
+  ...blocks.flatMap((block, index) => [{ type: "content_block_start", index, content_block: block }, { type: "content_block_stop", index }]),
+  { type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 1 } }, { type: "message_stop" });
+const litellm = { provider: "litellm", baseUrl: "http://proxy:4000" };
+
+test("/api/chat answers every tool the model asked for in one turn, and holds back a write among them", async () => {
+  const names = ["herdr_agents", "herdr_guide", "create_board"];
+  const open = await chatWith(litellm, n => n === 1 ? openAICalls(names) : sse({ choices: [{ delta: { content: "listo" } }] }));
+  const claude = await chatWith({ provider: "anthropic", apiKey: "sk-ant-test" }, n => anthropic(n === 1
+    ? names.map((name, i) => ({ type: "tool_use", id: `c${i}`, name, input: {} })) : [{ type: "text", text: "" }]));
+  const answers = [open.calls[1].messages.filter(m => m.role === "tool").map(m => [m.tool_call_id, m.content]),
+    claude.calls[1].messages.at(-1).content.map(c => [c.tool_use_id, c.content])];
+  for (const list of answers) {
+    assert.deepEqual(list.map(([id]) => id), ["c0", "c1", "c2"]);
+    assert.match(list[0][1], /herdr\.sync/);
+    assert.match(list[1][1], /herdr\.guide/);
+    assert.match(list[2][1], /not-proposed/);
+  }
+  for (const { events } of [open, claude]) assert.ok(events.at(-1).done && !events.some(e => e.toolProposal || e.error));
+});
+
+test("/api/chat ends with an answer when the model keeps reading", async () => {
+  const open = await chatWith(litellm, n => n <= 4 ? openAICalls(["herdr_guide"]) : sse({ choices: [{ delta: { content: "listo" } }] }));
+  assert.equal(open.calls.length, 5);
+  assert.deepEqual(open.calls.map(c => c.tool_choice), [undefined, undefined, undefined, undefined, "none"]);
+  assert.ok(open.events.some(e => e.text === "listo"));
+  const stubborn = await chatWith(litellm, () => openAICalls(["herdr_guide"]));
+  assert.equal(stubborn.calls.length, 5);
+  assert.ok(stubborn.events.at(-1).done);
+  const claude = await chatWith({ provider: "anthropic", apiKey: "sk-ant-test" }, () => anthropic([{ type: "tool_use", id: "c", name: "herdr_guide", input: {} }]));
+  assert.deepEqual(claude.calls.map(c => c.tool_choice?.type), [undefined, undefined, undefined, undefined, "none"]);
+});
+
+test("/api/chat never points OpenCode, which has its own tools, at the Herdr CLI", async () => {
+  const code = await chatWith({ provider: "opencode", baseUrl: "http://127.0.0.1:4096" },
+    n => new Response(JSON.stringify(n === 1 ? { id: "s" } : { parts: [{ type: "text", text: "ok" }] }), { status: 200 }));
+  assert.doesNotMatch(code.calls[1].system, /HERDR:/);
+  const open = await chatWith(litellm, () => sse({ choices: [{ delta: { content: "ok" } }] }));
+  assert.match(open.calls[0].messages[0].content, /HERDR:/);
 });

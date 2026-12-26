@@ -211,7 +211,7 @@
       if (!headers["Content-Type"]) headers["Content-Type"] = "application/json";
     }
 
-    const response = await fetch(path, { method, headers, body });
+    const response = await fetch(path, { method, headers, body, signal: options.signal });
 
     const raw = await response.text();
     let payload = null;
@@ -299,6 +299,23 @@
     return withApproval(() => request(path, { ...options, headers: liveApprovalHeader({ ...(options.headers || {}) }) }));
   }
 
+  async function ensureApproval() {
+    if (!approvalToken || approvalExpiresAt <= Date.now()) await askForApproval();
+    return approvalExpiresAt;
+  }
+
+  // A terminal operation must never be replayed after unlocking.
+  async function approvalRequestOnce(path, options = {}) {
+    const headers = liveApprovalHeader({});
+    if (!headers["X-Lintaya-Approval"]) throw Object.assign(new Error(), { code: "APPROVAL_SESSION_REQUIRED" });
+    try {
+      return await request(path, { ...options, headers });
+    } catch (error) {
+      if (APPROVAL_RETRY_CODES.has(error.code)) clearApprovalSession();
+      throw error;
+    }
+  }
+
   function approve(id) {
     return approvalRequest(`/api/approvals/${encodeURIComponent(id)}/approve`, { method: "POST" });
   }
@@ -355,6 +372,8 @@
     importBackup,
     approve,
     approvalRequest,
+    ensureApproval,
+    approvalRequestOnce,
     unlockApproval,
     lockApproval,
     getApprovalStatus,

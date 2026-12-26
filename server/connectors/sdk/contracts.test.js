@@ -56,7 +56,7 @@ test("every connector redacts exactly the secrets declared by its config schema"
     // Outlook desktop app via COM — there is no credential it stores, so it
     // has nothing to declare as secret. Every remote-API connector still must.
     if (!secretFields.length) {
-      assert.equal(manifest.id, "outlook-local", `${manifest.id}: config schema must declare its sensitive fields`);
+      assert.ok(["outlook-local", "herdr"].includes(manifest.id), `${manifest.id}: config schema must declare its sensitive fields`);
       continue;
     }
     const values = new Map();

@@ -97,6 +97,7 @@ function loadConfig(env = process.env, options = {}) {
     // A shell on this computer in Agents → Terminal. Only the operator turns it
     // on, here: a switch in the app would be one more thing to get past.
     localTerminal: { enabled: env.LINTAYA_LOCAL_TERMINAL === "1" },
+    herdrControl: { enabled: env.LINTAYA_HERDR_CONTROL === "1" },
     vault: {
       mode: vaultMode,
       idleMs: integer(env, "VAULT_IDLE_MS", 15 * 60 * 1000, {

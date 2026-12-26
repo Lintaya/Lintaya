@@ -149,6 +149,7 @@
           </div>
         </div>
 
+        {!window.LINTAYA_DEMO && window.HerdrAgents && <window.HerdrAgents />}
         {error && <div role="alert" style={alertStyle}>{at("agents.loadFailed", "Could not read agent activity.")} {error}</div>}
 
         {loaded && sessions.length === 0 && !error && <EmptyState />}

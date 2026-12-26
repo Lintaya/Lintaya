@@ -7,6 +7,12 @@ Semantic Versioning, beginning with prereleases before the first stable release.
 
 ## [Unreleased]
 
+### Added
+
+- With Herdr enabled, the Assistant can list open agents and read the installed hc manual. MCP clients get the manual too.
+- An optional localhost panel lets you read, message and interrupt open Herdr agents with the approval password.
+- Enable Herdr in Connectors to see open local agents and their status in Agents → Activity.
+
 ## [0.1.0-beta.4] - 2026-12-24
 
 ### Added

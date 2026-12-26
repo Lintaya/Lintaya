@@ -26,10 +26,10 @@ test("loads every connector from its tier folder", () => {
   // connectors the machine running this happens to have installed rather than
   // what the repository ships — which is what this test is about.
   const shipped = loadConnectorManifests({ userDir: tempDir() });
-  assert.equal(shipped.size, 9);
+  assert.equal(shipped.size, 10);
   assert.deepEqual(
     [...shipped.keys()].sort(),
-    ["bitbucket", "bw", "cloudflare", "github", "gitlab", "linkedin", "outline", "plane", "portainer"],
+    ["bitbucket", "bw", "cloudflare", "github", "gitlab", "herdr", "linkedin", "outline", "plane", "portainer"],
   );
 
   const tierCounts = { community: 0, enterprise: 0, development: 0 };
@@ -43,7 +43,7 @@ test("loads every connector from its tier folder", () => {
   // Los tiers enterprise y development ya no se entregan aquí: sus seis
   // conectores viven en su propio repositorio y se instalan bajo
   // LINTAYA_CONNECTORS_DIR (ADR-014 Fase 3).
-  assert.deepEqual(tierCounts, { community: 9, enterprise: 0, development: 0 });
+  assert.deepEqual(tierCounts, { community: 10, enterprise: 0, development: 0 });
 });
 
 test("exposes safe connector metadata for API responses", () => {
@@ -141,8 +141,10 @@ test("every connector is a scheduled-sync target without saying so", () => {
   const shipped = loadConnectorManifests({ userDir: tempDir() });
   const targets = listAutoSyncTargets(shipped);
 
-  assert.equal(targets.length, shipped.size);
-  for (const id of shipped.keys()) {
+  // Herdr is the one exception: it lists local programs and keeps no data to sync.
+  const scheduled = [...shipped.keys()].filter(id => id !== "herdr");
+  assert.equal(targets.length, scheduled.length);
+  for (const id of scheduled) {
     assert.ok(targets.some(target => target.id === id), `${id} must be scheduled`);
   }
 

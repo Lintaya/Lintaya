@@ -85,6 +85,14 @@ Do not give this password to an agent. It protects against an agent that only
 has the API token; one that can write files or run commands as your user on the
 server could replace the file.
 
+### Write to agents in Herdr (optional)
+
+Enable Herdr in Connectors and start Lintaya with `LINTAYA_HERDR_CONTROL=1`.
+This switch is off by default and independent of the local shell. On localhost,
+open Agents → Activity → Write and enter your approval password. Instructions can
+run code as your user and the screen can contain secrets. See the
+[Herdr guide](server/connectors/community/herdr/README.md) before using it.
+
 ### Terminal on this computer (optional)
 
 **Agents → Terminal** opens a shell in Lintaya, in the folder you choose, so you

@@ -131,6 +131,7 @@ const CONNECTOR_TIER_BY_ID = Object.freeze({
   gitlab: "community",
   bitbucket: "community",
   cloudflare: "community",
+  herdr: "community",
   linkedin: "community",
   plane: "community",
   outline: "community",
@@ -1614,7 +1615,65 @@ function connectorFields(conn) {
 }
 
 // ─── Card ─────────────────────────────────────────────────────────────────────
-function ConnectorCard({ conn, liveStatus, account, onSelect, onPulse, busy }) {
+function HerdrConfigPanel({ liveStatus, onSaved, onStatus }) {
+  const t = window.I18N.t;
+  const [active, setActive] = useState(liveStatus?.configured ?? null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  useEffect(() => {
+    if (liveStatus) { setActive(liveStatus.configured); return; }
+    let cancelled = false;
+    window.HQ_API.request("/api/connectors/herdr/config")
+      .then(cfg => { if (!cancelled) setActive(cfg.enabled); })
+      .catch(() => { if (!cancelled) setMessage("herdr.retry"); });
+    return () => { cancelled = true; };
+  }, [liveStatus]);
+
+  async function perform(test) {
+    setBusy(true);
+    try {
+      const result = await window.HQ_API.request("/api/connectors/herdr/" + (test ? "test" : "config"), {
+        method: "POST", body: test ? {} : { enabled: !active },
+      });
+      if (test) {
+        setMessage("herdr.ok");
+        onStatus?.({ configured: true, status: "ok", latency: result.latency });
+      } else {
+        setActive(result.enabled);
+        setMessage("");
+        onStatus?.({ configured: result.enabled, status: "offline" });
+        if (result.enabled) onSaved?.(result);
+        window.dispatchEvent(new CustomEvent("hq:connector-config-changed", { detail: { id: "herdr" } }));
+      }
+    } catch (err) {
+      if (test && err.payload?.error === "connector-not-configured") {
+        setActive(false);
+        setMessage("herdr.off");
+        onStatus?.({ configured: false, status: "offline" });
+        return;
+      }
+      const code = err.payload?.errorCode || "herdr.retry";
+      setMessage(code);
+      if (test) onStatus?.({ configured: true, status: "error", lastErrorCode: code });
+    } finally { setBusy(false); }
+  }
+  return (
+    <div style={{ fontSize: 13, overflowWrap: "anywhere" }}>
+      <p style={{ margin: "0 0 10px" }}>{t("herdr.help")}</p>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+        <button type="button" style={miniBtn} disabled={busy || active == null} onClick={() => perform(false)}>
+          {t(active ? "herdr.disable" : "herdr.enable")}
+        </button>
+        {active && <button type="button" style={miniBtn} disabled={busy} onClick={() => perform(true)}>{t("connectors.card.test")}</button>}
+      </div>
+      <div role="status" style={{ marginTop: 6 }}>
+        {busy ? t("connectors.card.working") : (message || liveStatus?.lastErrorCode) && t(message || liveStatus.lastErrorCode)}
+      </div>
+    </div>
+  );
+}
+
+function ConnectorCard({ conn, liveStatus, account, onSelect, onPulse, busy, onStatus }) {
   const locale = window.I18N.useLocale();
   const t = window.I18N.t;
   const effStatus = liveStatus?.status || "offline";
@@ -1657,7 +1716,8 @@ function ConnectorCard({ conn, liveStatus, account, onSelect, onPulse, busy }) {
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
           <ConnectorTierBadge id={conn.id} tier={conn.tier} compact />
-          {conn.enabled === false && (
+          {conn.id === "herdr" && window.BetaTag && <window.BetaTag />}
+          {conn.enabled === false && conn.id !== "herdr" && (
             <span title={t("connectors.card.disabledTitle")} style={{
               display: "inline-flex", alignItems: "center", gap: 4,
               fontSize: 10, fontWeight: 700, padding: "3px 7px", borderRadius: 4,
@@ -1686,12 +1746,13 @@ function ConnectorCard({ conn, liveStatus, account, onSelect, onPulse, busy }) {
             background: s.bg, color: s.fg, letterSpacing: 0.4, textTransform: "uppercase",
             fontFamily: "var(--font-mono)",
           }}>
-            {isBusy ? <Spinner size={9} color={s.fg} /> : s.icon} {isBusy ? t("connectors.card.working") : statusLabel}
+            {isBusy ? <Spinner size={9} color={s.fg} /> : s.icon} {isBusy ? t("connectors.card.working") : conn.id === "herdr" && effStatus === "offline" ? t(liveStatus?.configured ? "herdr.enabled" : "connectors.card.disabled") : statusLabel}
           </span>
           )}
         </div>
       </div>
 
+      {conn.id === "herdr" ? <HerdrConfigPanel liveStatus={liveStatus} onStatus={onStatus} /> : <>
       {unsupported && (
         <div style={{ fontSize: 11, color: "var(--muted-fg)", lineHeight: 1.5 }}>
           {conn.requires || t("connectors.card.unsupportedHelp", "This connector declares the platforms it runs on, and this is not one of them.")}
@@ -1762,6 +1823,7 @@ function ConnectorCard({ conn, liveStatus, account, onSelect, onPulse, busy }) {
         <button type="button" aria-label={t("connectors.card.syncAria", "", { name: conn.name })} onClick={() => onPulse(conn.id, "sync")} disabled={isBusy} style={miniBtn}>{t("connectors.card.syncNow")}</button>
         <button type="button" aria-label={t("connectors.card.viewAria", "", { name: conn.name })} onClick={() => onSelect(conn)} style={{ ...miniBtn, marginLeft: "auto" }}>{t("connectors.card.viewDetail")}</button>
       </div>
+      </>}
     </article>
   );
 }
@@ -3521,6 +3583,7 @@ function GenericConnectorConfigPanel({ connector, onSaved }) {
 // lo reciben (vcenter, bw, ucsm, anthropic) son justo los que el manifiesto
 // declara no instanciables, así que su única conexión siempre es la base.
 const CUSTOM_CONFIG_PANELS = Object.freeze({
+  herdr: HerdrConfigPanel,
   vcenter: ({ onSaved }) => <VCenterConfigPanel connId="vcenter" onSaved={onSaved} />,
   bw: ({ onSaved }) => <BWConfigPanel onSaved={onSaved} />,
   plane: ({ onSaved, id }) => <PlaneConfigPanel onSaved={onSaved} id={id} />,
@@ -3536,7 +3599,7 @@ const CUSTOM_CONFIG_PANELS = Object.freeze({
   anthropic: ({ onSaved }) => <AnthropicConfigPanel onSaved={onSaved} />,
 });
 
-function NewConnectionModal({ onClose, onSaved }) {
+function NewConnectionModal({ onClose, onSaved, onStatus }) {
   const locale = window.I18N.useLocale();
   const t = window.I18N.t;
   const [step, setStep] = useState("pick");
@@ -3560,7 +3623,7 @@ function NewConnectionModal({ onClose, onSaved }) {
   useEffect(() => {
     let active = true;
     window.HQ_API.request("/api/connectors/catalog")
-      .then((items) => { if (active) setCatalog(Array.isArray(items) ? items : []); })
+      .then((items) => { if (active) setCatalog(Array.isArray(items) ? items.filter(c => !window.LINTAYA_DEMO || c.id !== "herdr") : []); })
       .catch((error) => { if (active) setCatalogError(error.message || t("connectors.newConnection.catalogLoadFailed")); });
     return () => { active = false; };
   }, []);
@@ -3736,7 +3799,7 @@ function NewConnectionModal({ onClose, onSaved }) {
               </div>
               {preparing && <div style={{ display: "flex", alignItems: "center", gap: 8, color: "var(--muted-fg)", fontSize: 12 }}><Spinner size={12} /> {t("connectors.newConnection.preparing", "Preparing the connection…")}</div>}
               {!preparing && targetId && (SelectedConfigPanel
-                ? <SelectedConfigPanel onSaved={handleSaved} id={targetId} />
+                ? <SelectedConfigPanel onSaved={handleSaved} onStatus={status => onStatus?.(targetId, status)} id={targetId} />
                 : <GenericConnectorConfigPanel connector={{ ...selectedConnector, id: targetId }} onSaved={handleSaved} />)}
               {!preparing && !targetId && <div style={{ color: "var(--err)", fontSize: 12 }}>{t("connectors.newConnection.prepareFailed", "Could not prepare a new connection for this type.")}</div>}
             </div>
@@ -3915,6 +3978,8 @@ function ConnectorsView() {
   // every type regardless of state and lets you (re)configure it.
   const visible = useMemo(
     () => conns.filter(c => {
+      // Herdr has nothing to test before it is worth showing: enabling it is enough.
+      if (c.id === "herdr") return !window.LINTAYA_DEMO && !!effStatus(c)?.configured;
       if ((effStatus(c)?.status || "offline") !== "offline") return true;
       // Una conexión extra la creó el usuario a propósito y no aparece en
       // "+ New connection", que lista tipos y no conexiones. Ocultarla por no
@@ -4303,6 +4368,7 @@ function ConnectorsView() {
                 liveStatus={effStatus(c)}
                 account={accountByConn[c.id]}
                 onSelect={setSelected}
+                onStatus={status => setLiveStatuses(s => ({ ...s, [c.id]: status }))}
                 onPulse={onPulse}
                 busy={busy}
               />
@@ -4316,6 +4382,7 @@ function ConnectorsView() {
       {showNewConn && (
         <NewConnectionModal
           onClose={() => setShowNewConn(false)}
+          onStatus={(id, status) => setLiveStatuses(s => ({ ...s, [id]: status }))}
           onSaved={(info) => {
             // Patching just `configured: true` into liveStatuses isn't
             // enough to make the new card show up: the Connectors grid only

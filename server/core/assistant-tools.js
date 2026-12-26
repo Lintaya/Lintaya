@@ -188,6 +188,45 @@ const TOOL_DEFS = [
   },
 ];
 
+// Read actions of a connector, offered to the built-in Assistant only while that
+// connector is enabled. They are not in TOOL_DEFS because MCP clients already get
+// every connector action as its own tool (mcp-server.js, buildGeneratedTool).
+const CONNECTOR_TOOL_DEFS = [
+  {
+    name: "herdr_agents",
+    connectorId: "herdr",
+    actionId: "sync",
+    description: "Lista los agentes de IA abiertos ahora en Herdr en este equipo: cliente, nombre, carpeta, dirección (t2) y estado (idle/done = libre, working = trabajando, blocked = espera a la persona, error).",
+    inputSchema: { type: "object", properties: {}, required: [] },
+  },
+  {
+    name: "herdr_guide",
+    connectorId: "herdr",
+    actionId: "guide",
+    description: "Lee el manual del Herdr instalado (comando hc). Con command devuelve las opciones exactas de ese comando (run, ls, read, send, attach, wait, kill...); con topic, una sección del manual; sin nada, el resumen y la lista de secciones. No ejecuta nada en Herdr.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        command: { type: "string", description: "Comando de hc, por ejemplo run" },
+        topic: { type: "string", description: "Título de una sección devuelta en topics" },
+      },
+      required: [],
+    },
+  },
+];
+
+const connectorToolEnabled = (def, { kvGet }) => kvGet(`connector-config-${def.connectorId}`)?.value?.enabled === true;
+
+function assistantToolDefs(ctx) {
+  return [...TOOL_DEFS, ...CONNECTOR_TOOL_DEFS.filter(def => connectorToolEnabled(def, ctx))];
+}
+
+async function runConnectorTool(def, args, ctx) {
+  if (!connectorToolEnabled(def, ctx)) throw new Error("connector-not-enabled");
+  const { result } = await ctx.executeAction({ connectionId: def.connectorId, actionId: def.actionId, input: args, actor: "assistant" });
+  return result;
+}
+
 const READ_TOOL_NAMES = new Set(TOOL_DEFS.filter(t => t.kind === "read").map(t => t.name));
 const WRITE_TOOL_NAMES = new Set(TOOL_DEFS.filter(t => t.kind === "write").map(t => t.name));
 
@@ -255,7 +294,10 @@ const READ_HANDLERS = {
   list_custom_blocks: listCustomBlocksSummary,
 };
 
+// A connector tool answers with a promise; the rest answer at once.
 function runReadTool(name, args, ctx) {
+  const connectorTool = CONNECTOR_TOOL_DEFS.find(def => def.name === name);
+  if (connectorTool) return runConnectorTool(connectorTool, args || {}, ctx);
   const handler = READ_HANDLERS[name];
   if (!handler) throw new Error(`unknown read tool: ${name}`);
   return handler(ctx, args || {});
@@ -535,6 +577,7 @@ module.exports = {
   isKnownTool,
   toAnthropicTools,
   toOpenAITools,
+  assistantToolDefs,
   runReadTool,
   runWriteTool,
   describeToolCall,

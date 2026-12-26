@@ -1,0 +1,17 @@
+{
+  "manifestVersion": 1,
+  "id": "herdr",
+  "displayName": "Herdr",
+  "version": "0.1.0",
+  "tier": "community",
+  "lifecycle": "beta",
+  "license": "Apache-2.0",
+  "instantiable": false,
+  "transport": "script",
+  "autoSync": { "enabled": false },
+  "capabilities": ["agents.read"],
+  "implementation": {
+    "mode": "package",
+    "source": "server/connectors/community/herdr/index.js"
+  }
+}

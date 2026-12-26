@@ -8,6 +8,7 @@ English | [Español](README.es.md)
   requesting review.
 - [Connector SDK](../../server/connectors/sdk/README.md): services currently
   exported by the Connector SDK.
+- [Herdr](../../server/connectors/community/herdr/README.md) lists local agents through a read-only CLI.
 - [GitHub](../../server/connectors/community/github/README.md): reference
   implementation.
 - [GitLab](../../server/connectors/community/gitlab/README.md): reference

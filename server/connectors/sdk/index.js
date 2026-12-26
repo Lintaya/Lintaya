@@ -13,6 +13,7 @@ const { collectPages } = require("./pagination");
 const { guardAsyncRoute } = require("./route-guard");
 
 module.exports = Object.freeze({
+  shellEnv: require("../../core/services/local-terminal").shellEnv,
   ConnectorHttpError,
   assertActionsContract,
   assertConnectorContract,

@@ -78,7 +78,7 @@ const { runWriteTool } = assistantTools;
 const { registerAssistantToolRoutes } = require("./routes/assistant-tools");
 const { registerAgentActivityRoutes } = require("./routes/agent-activity");
 const { registerAssignmentRoutes } = require("./routes/assignments");
-const { registerLocalTerminalRoutes } = require("./routes/local-terminal");
+const { registerLocalTerminalRoutes, isLocalRequest } = require("./routes/local-terminal");
 const { createLocalTerminal } = require("./core/services/local-terminal");
 const { createAssignmentStore } = require("./core/services/assignment-store");
 const { registerScreenRoutes } = require("./routes/screen");
@@ -485,6 +485,7 @@ const ACTIVITY_DOMAIN_LABELS = {
   backups: "Respaldos",
   assignments: "Encargos",
   terminal: "Terminal",
+  herdr: "Herdr",
 };
 const activityLog = (domain, level, msg, meta) => {
   const key = `activity-log-${domain}`;
@@ -587,6 +588,11 @@ const insecureAgent = new https.Agent({ rejectUnauthorized: false });
 // `status`, para que nunca los pise). `configured` es opcional — solo
 // Outlook necesita un criterio distinto al genérico `!!cfg`.
 const SIMPLE_CONNECTOR_SHAPE = {
+  herdr: {
+    configured: cfg => cfg?.enabled === true,
+    configFields: cfg => ({ enabled: cfg?.enabled === true }),
+    dataFields: () => ({}),
+  },
   gitlab: {
     configFields: cfg => ({ baseUrl: cfg?.baseUrl || null }),
     dataFields: (data, id) => ({
@@ -1345,6 +1351,11 @@ const executeAction = createActionExecutor({
 // The same mutable context is also passed to hot-mounted connection instances.
 CONNECTOR_CONTEXT.executeAction = executeAction;
 CONNECTOR_CONTEXT.sendAppError = sendAppError;
+CONNECTOR_CONTEXT.herdrControl = {
+  enabled: config.herdrControl.enabled, isLocalRequest,
+  requireHuman: humanApproval.requireHuman({ sendAppError }),
+  record: (address, action, result) => activityLog("herdr", "info", `${address} · ${action} · ${result}`),
+};
 registerConnectors({ context: CONNECTOR_CONTEXT });
 
 const { getStoredConnectorStatus } = registerConnectorsRoutes({
@@ -1398,7 +1409,7 @@ registerBuilderDraftRoutes({
 // claude-key shim live in server/routes/ai-settings.js (extracted here).
 // Registered here (not earlier) because the write-tool proposal flow needs
 // approvalStore, which is only constructed once the action registry exists.
-registerAISettingsRoutes({ ...ROUTE_CONTEXT, db, log, config, kvGetByPrefix, approvalStore });
+registerAISettingsRoutes({ ...ROUTE_CONTEXT, db, log, config, kvGetByPrefix, approvalStore, executeAction });
 
 const { attachRepoSettings, attachCloneState, reposDb } = registerReposRoutes({
   app, requireAuth, kvGet, kvSet, auditWrite, connectorLog,
