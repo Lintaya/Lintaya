@@ -6,6 +6,8 @@ const {
   nodeDependenciesInstalled,
   nodeInstallCommand,
   nodeDevCommand,
+  runningDevServer,
+  devLandingPath,
 } = require("./node-project");
 
 const REPO = path.join(path.sep, "repos", "site");
@@ -21,6 +23,48 @@ function fakeIo(files) {
 }
 
 const pkg = (obj) => JSON.stringify(obj);
+
+test("Astro dev server discovery requires a live pid and a loopback HTTP origin", () => {
+  const project = { framework: "astro", appDir: "web" };
+  const lookup = (content, alive = true, target = project) => runningDevServer(REPO, target, {
+    ...fakeIo({ "web/.astro/dev.json": content }), isAlive: () => alive,
+  });
+  const lock = pkg({ pid: 42, port: 1234, url: "http://[::1]:4321/path?q=1" });
+  assert.deepEqual(lookup(lock), { pid: 42, port: 4321, url: "http://[::1]:4321" });
+  assert.equal(lookup(pkg({ pid: 42, url: "https://localhost" })).port, 443);
+  assert.equal(lookup(lock, false), null);
+  assert.equal(lookup(lock, true, { ...project, framework: "vite" }), null);
+  assert.equal(runningDevServer(REPO, project, fakeIo({})), null);
+  assert.equal(lookup("{"), null);
+  for (const pid of [0, -1, 1.5, "42"]) {
+    assert.equal(lookup(pkg({ pid, url: "http://localhost" })), null);
+  }
+  for (const url of ["bad", "ftp://localhost", "http://localhost.example", "http://127.0.0.1@site.test"]) {
+    assert.equal(lookup(pkg({ pid: 42, url })), null);
+  }
+});
+
+test("Astro landing paths use literal locales in the app directory", () => {
+  const project = { framework: "astro", appDir: "web" };
+  for (const ext of ["mjs", "js", "ts", "mts"]) {
+    const io = fakeIo({ ["web/astro.config." + ext]: 'export default { i18n: { defaultLocale: "pt-BR" } }' });
+    assert.equal(devLandingPath(REPO, project, io), "/pt-BR/");
+    assert.equal(devLandingPath(REPO, { ...project, framework: "vite" }, io), null);
+  }
+  assert.equal(devLandingPath(REPO, project, fakeIo({ "web/astro.config.js": "defaultLocale: getLocale()" })), null);
+  assert.equal(devLandingPath(REPO, project, fakeIo({})), null);
+});
+
+for (const [name, source] of [
+  ["line comments", '// defaultLocale: "fr"\ndefaultLocale: "es"'],
+  ["block comments", '/*\ndefaultLocale: "fr"\n*/ defaultLocale: "es"'],
+  ["URLs", 'site: "https://example.com", defaultLocale: "es"'],
+]) {
+  test("Astro landing path handles " + name, () => {
+    const io = fakeIo({ "astro.config.js": source });
+    assert.equal(devLandingPath(REPO, { framework: "astro" }, io), "/es/");
+  });
+}
 
 test("an Astro project is detected even though it also depends on Vite", () => {
   const io = fakeIo({
@@ -47,6 +91,29 @@ test("a workspaces root whose dev script delegates to one workspace runs that wo
   const dev = nodeDevCommand(REPO, project, 4400, { execPath: "/node", platform: "win32", exists: io.exists });
   assert.equal(dev.cwd, path.join(REPO, "sites", "web"));
   assert.equal(dev.args[0], path.join(REPO, "node_modules", "astro", "astro.js"));
+});
+
+test("Astro 7 dependencies and its relocated CLI are recognised in a hoisted workspace", () => {
+  const io = fakeIo({
+    "package.json": pkg({ workspaces: ["sites/*"], scripts: { dev: "npm run dev -w sites/web" } }),
+    [path.join("sites", "web", "package.json")]: pkg({ dependencies: { astro: "^7.0.0" } }),
+    [path.join("node_modules", "astro", "bin", "astro.mjs")]: "",
+  });
+  const project = detectNodeProject(REPO, io);
+  assert.equal(nodeDependenciesInstalled(REPO, project, io), true);
+  const dev = nodeDevCommand(REPO, project, 4400, { execPath: "/node", exists: io.exists });
+  assert.equal(dev.args[0], path.join(REPO, "node_modules", "astro", "bin", "astro.mjs"));
+  assert.equal(dev.cwd, path.join(REPO, "sites", "web"));
+  assert.equal(dev.shell, false);
+});
+
+test("a workspace's Astro CLI wins over a hoisted legacy Astro CLI", () => {
+  const io = fakeIo({
+    [path.join("sites", "web", "node_modules", "astro", "bin", "astro.mjs")]: "",
+    [path.join("node_modules", "astro", "astro.js")]: "",
+  });
+  const dev = nodeDevCommand(REPO, { framework: "astro", appDir: path.join("sites", "web") }, 4400, { exists: io.exists });
+  assert.equal(dev.args[0], path.join(REPO, "sites", "web", "node_modules", "astro", "bin", "astro.mjs"));
 });
 
 test("a workspace path that leaves the repository is ignored", () => {

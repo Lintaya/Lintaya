@@ -23,7 +23,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const https = require("node:https");
 const http = require("node:http");
-const { spawn } = require("node:child_process");
+const childProcess = require("node:child_process");
 const { findPythonBin } = require("../core/services/python-bin");
 const { openDatabase, REPOSITORY_MIGRATIONS } = require("../core/database");
 const { analyzeRepository } = require("../analysis");
@@ -42,6 +42,8 @@ const {
   nodeDependenciesInstalled,
   nodeInstallCommand,
   nodeDevCommand,
+  runningDevServer,
+  devLandingPath,
 } = require("../core/services/node-project");
 
 // Which script starts network-tools. On Windows it must be run_windows.py: the repo's package is
@@ -60,7 +62,48 @@ function gitlabProjectRef(id) {
   return encodeURIComponent(String(id));
 }
 
+// One deadline per child, shared by concurrent Play requests. Exit and spawn
+// errors must interrupt even an in-flight HTTP probe.
+function waitForRepoReady(child, isNode, probe, signal) {
+  const { promise, resolve, reject } = Promise.withResolvers();
+  let retry, lastProbe, done = false;
+  function exited(code, signal) {
+    reject(new Error("repo-app-exited: " + (signal || "exit " + code)));
+  }
+  async function poll() {
+    try {
+      lastProbe = await probe();
+      if (done) return;
+      if (lastProbe.ok) resolve(lastProbe);
+      else retry = setTimeout(poll, 500);
+    } catch (error) {
+      reject(error);
+    }
+  }
+
+  child.once("exit", exited);
+  child.once("error", reject);
+  const stopped = () => reject(new Error("repo-app-stopped"));
+  signal?.addEventListener("abort", stopped);
+  const deadline = setTimeout(() => {
+    const error = new Error("repo-app-no-responding");
+    error.lastProbe = lastProbe;
+    reject(error);
+  }, isNode ? 300_000 : 20_000);
+  if (child.exitCode != null || child.signalCode) exited(child.exitCode, child.signalCode);
+  else poll();
+  return promise.finally(() => {
+    done = true;
+    clearTimeout(deadline);
+    clearTimeout(retry);
+    child.off("exit", exited);
+    child.off("error", reject);
+    signal?.removeEventListener("abort", stopped);
+  });
+}
+
 function registerReposRoutes({
+  spawn = childProcess.spawn,
   app, requireAuth, kvGet, kvSet, auditWrite, connectorLog,
   resolveConnectorType, config, insecureAgent, AppError, sendAppError,
 }) {
@@ -711,7 +754,7 @@ function registerReposRoutes({
     const id = String(projectId);
     if (!repoRuntimes.has(id)) {
       repoRuntimes.set(id, {
-        child: null, pid: null, status: "stopped", startedAt: null,
+        child: null, pid: null, status: "stopped", startedAt: null, stops: 0,
         lastError: null, logs: [], port: null, url: null, entrypoint: null,
       });
     }
@@ -743,43 +786,23 @@ function registerReposRoutes({
     if (rt.logs.length > 200) rt.logs.splice(0, rt.logs.length - 200);
   }
 
-  async function probeRepoHealth(port) {
-    if (!port) return { ok: false, error: "no-port" };
+  async function probeRepoHealth(url, adopted, pathname = "/", timeoutMs = 1500) {
     try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 1500);
-      const resp = await fetch(`http://127.0.0.1:${port}/`, { signal: controller.signal });
-      clearTimeout(timer);
+      const resp = await fetch(new URL(pathname, url), {
+        signal: AbortSignal.timeout(timeoutMs), redirect: adopted ? "manual" : "follow",
+      });
+      resp.body?.cancel().catch(() => {});
       return { ok: true, status: resp.status };
     } catch (err) {
       return { ok: false, error: err.message };
     }
   }
 
-  // `child`, si se pasa, corta la espera en cuanto el proceso muere: un dev
-  // server que falla al compilar no debe tener a Play esperando el timeout entero.
-  async function waitForRepoReady(port, timeoutMs = 20000, child = null) {
-    const started = Date.now();
-    let lastProbe = null;
-    while (Date.now() - started < timeoutMs) {
-      if (child && child.exitCode !== null) {
-        const err = new Error(`repo-app-exited: exit ${child.exitCode}`);
-        err.lastProbe = lastProbe;
-        throw err;
-      }
-      lastProbe = await probeRepoHealth(port);
-      if (lastProbe.ok) return lastProbe;
-      await new Promise((resolve) => setTimeout(resolve, 500));
-    }
-    const err = new Error("repo-app-no-responding");
-    err.lastProbe = lastProbe;
-    throw err;
-  }
-
   function watchRepoProcess(rt, child) {
     child.stdout?.on("data", (chunk) => pushRepoLog(rt, "stdout", chunk));
     child.stderr?.on("data", (chunk) => pushRepoLog(rt, "stderr", chunk));
     child.on("error", (err) => {
+      if (rt.child !== child) return;
       rt.status = "error";
       rt.lastError = err.message;
       rt.child = null;
@@ -798,6 +821,12 @@ function registerReposRoutes({
   }
 
   async function startRepoProcess(provider, projectId) {
+    const rt = getRepoRuntime(projectId);
+    const stops = rt.stops;
+    function checkStopped() {
+      if (rt.stops !== stops) throw new Error("repo-app-stopped");
+    }
+
     const localClone = findLocalClone(provider, projectId);
     if (!localClone?.path) {
       const err = new Error("local-clone-not-found");
@@ -825,27 +854,53 @@ function registerReposRoutes({
       throw err;
     }
 
-    const rt = getRepoRuntime(projectId);
+    if (rt.child && rt.status === "starting") {
+      const health = await rt.ready;
+      checkStopped();
+      return { url: rt.url, status: "running", alreadyRunning: true, health };
+    }
+    async function probeLanding(url, adopted = false) {
+      const origin = new URL(url).origin;
+      const health = await probeRepoHealth(origin, adopted);
+      checkStopped();
+      const path = health.status === 404 && devLandingPath(localClone.path, entry.node);
+      if (path) {
+        // The first request compiles the page, which can take several seconds.
+        const landing = await probeRepoHealth(origin, adopted, path, 30_000);
+        checkStopped();
+        if (landing.status >= 200 && landing.status < 300) return { ...landing, url: origin + path };
+      }
+      return { ...health, url: origin };
+    }
 
     if (rt.port) {
-      const health = await probeRepoHealth(rt.port);
-      if (health.ok) {
+      const owned = !!rt.child;
+      const health = await probeLanding(rt.url, !!rt.adopted);
+      checkStopped();
+      if (health.ok && (!owned || rt.child)) {
+        rt.url = health.url;
         rt.status = "running";
         rt.lastError = null;
         rt.startedAt = rt.startedAt || new Date().toISOString();
         return { url: rt.url, status: "running", alreadyRunning: true, health };
       }
     }
-    // La primera compilación de un dev server de JS (Astro, Next) tarda bastante
-    // más que levantar Flask; con 20 s Play se rendía mientras seguía compilando.
-    const readyTimeoutMs = isNode ? 90000 : 20000;
-    if (rt.child && rt.status === "starting") {
-      const ready = await waitForRepoReady(rt.port, readyTimeoutMs);
-      rt.status = "running";
-      return { url: rt.url, status: "running", alreadyRunning: true, health: ready };
+    const server = isNode && runningDevServer(localClone.path, entry.node);
+    if (server) {
+      const health = await probeLanding(server.url, true);
+      checkStopped();
+      if (health.ok) {
+        Object.assign(rt, {
+          ...server, child: null, url: health.url, entrypoint: entry.file,
+          status: "running", lastError: null, startedAt: new Date().toISOString(),
+          adopted: { repoPath: localClone.path, project: entry.node },
+        });
+        pushRepoLog(rt, "play", `Reusing already running Astro server at ${rt.url}`);
+        return { url: rt.url, status: "running", alreadyRunning: true, health };
+      }
     }
-
     const port = await getFreePort();
+    checkStopped();
     const url = `http://127.0.0.1:${port}`;
     let child;
     if (isNode) {
@@ -870,6 +925,7 @@ function registerReposRoutes({
       });
     }
 
+    rt.adopted = null;
     rt.child = child;
     rt.pid = child.pid;
     rt.status = "starting";
@@ -881,19 +937,65 @@ function registerReposRoutes({
     watchRepoProcess(rt, child);
 
     try {
-      const ready = await waitForRepoReady(port, readyTimeoutMs, child);
+      rt.startup = new AbortController();
+      rt.ready = waitForRepoReady(child, isNode, () => probeLanding(url), rt.startup.signal);
+      const ready = await rt.ready;
+      checkStopped();
+      if (rt.child !== child) throw new Error("repo-app-stopped");
+      rt.url = ready.url;
       rt.status = "running";
       rt.lastError = null;
-      return { url, status: "running", alreadyRunning: false, health: ready };
+      return { url: rt.url, status: "running", alreadyRunning: false, health: ready };
     } catch (err) {
-      rt.status = "error";
-      rt.lastError = err.lastProbe?.error || err.message;
+      if (rt.child === child) {
+        rt.status = "error";
+        rt.lastError = err.lastProbe?.error || err.message;
+      }
       throw err;
+    } finally {
+      rt.startup = null;
     }
   }
 
-  function stopRepoProcess(projectId) {
+  async function stopRepoProcess(projectId, confirmPid) {
     const rt = getRepoRuntime(projectId);
+    if (rt.adopted) {
+      const { repoPath, project } = rt.adopted;
+      let live = runningDevServer(repoPath, project);
+      let changed = false;
+      while (live) {
+        const health = await probeRepoHealth(live.url, true, "/", 10_000);
+        const current = runningDevServer(repoPath, project);
+        if (!current) break;
+        if (current.pid !== live.pid || current.url !== live.url) {
+          if (changed) return AppError.conflict("Server changed again. Retry Stop.");
+          changed = true;
+          live = current;
+          continue;
+        }
+        if (!health.ok) break;
+        if (changed || confirmPid !== live.pid) {
+          if (live.pid !== rt.pid || live.url !== new URL(rt.url).origin) {
+            const url = live.url + new URL(rt.url).pathname;
+            Object.assign(rt, live, { url, status: "running" });
+          }
+          return new AppError("Confirm stopping a server started outside Lintaya.", {
+            status: 409, code: "REPO_RUNTIME_NOT_OWNED", details: { pid: live.pid },
+          });
+        }
+        try { process.kill(live.pid); } catch (err) {
+          if (err.code !== "ESRCH") return AppError.badGateway("Unable to stop repository runtime", { cause: err });
+        }
+        break;
+      }
+      rt.adopted = null;
+      rt.port = null;
+      rt.pid = null;
+    }
+    if (rt.child) {
+      rt.startup?.abort();
+      rt.port = null;
+    }
     const pid = rt.pid || rt.child?.pid;
     if (process.platform === "win32" && pid) {
       // Next.js y el reloader de Django/Flask dejan procesos hijos que retienen
@@ -904,6 +1006,7 @@ function registerReposRoutes({
     } else if (rt.pid) {
       try { process.kill(rt.pid); } catch (_) {}
     }
+    rt.stops++;
     rt.child = null;
     rt.pid = null;
     rt.status = "stopped";
@@ -915,7 +1018,7 @@ function registerReposRoutes({
     const rt = getRepoRuntime(projectId);
     return {
       status: rt.status, pid: rt.pid, startedAt: rt.startedAt, lastError: rt.lastError,
-      logs: rt.logs.slice(), url: rt.url, entrypoint: rt.entrypoint,
+      logs: rt.logs.slice(), url: rt.url, entrypoint: rt.entrypoint, adopted: !!rt.adopted,
     };
   }
 
@@ -2028,21 +2131,42 @@ function registerReposRoutes({
       // Un proceso propio que sigue vivo ya informa su estado por sus eventos
       // (exit/error): sondearlo en cada poll solo llenaba su propio log con un
       // GET / por segundo mientras el visor mostraba ese mismo log.
-      const ownChildAlive = rt.child && rt.child.exitCode === null && rt.status === "running";
-      if (rt.port && !ownChildAlive) {
-        const health = await probeRepoHealth(rt.port);
-        if (health.ok) rt.status = "running";
-        else if (rt.status === "running") rt.status = "stopped";
+      const ownChildAlive = rt.child && rt.child.exitCode === null && (rt.status === "running" || rt.status === "starting");
+      if (rt.port && !ownChildAlive && !rt.busy) {
+        const revision = rt.revision;
+        const health = await probeRepoHealth(rt.url, !!rt.adopted);
+        if (revision !== rt.revision) {
+          out[id] = getRepoRuntimeSnapshot(id);
+          continue;
+        }
+        if (health.ok) {
+          rt.status = "running";
+          rt.lastError = null;
+        } else if (rt.status === "running") rt.status = "stopped";
       }
       out[id] = getRepoRuntimeSnapshot(id);
     }
     res.json(out);
   });
 
+  function beginRuntimeOperation(req, res, action) {
+    const rt = getRepoRuntime(req.params.id);
+    if (rt.busy) {
+      if (rt.child && (action === "stop" || rt.status === "starting")) return { rt, owner: false };
+      sendAppError(res, AppError.conflict("Runtime operation in progress."), req);
+      return null;
+    }
+    rt.busy = true;
+    rt.revision = (rt.revision || 0) + 1;
+    return { rt, owner: true };
+  }
+
   // POST /api/connectors/:provider/projects/:id/runtime/play
   app.post("/api/connectors/:provider/projects/:id/runtime/play", requireAuth,
     auditWrite({ provider: (req) => req.params.provider, action: "Play runtime" }),
     async (req, res) => {
+    const operation = beginRuntimeOperation(req, res, "play");
+    if (!operation) return;
     try {
       const started = await startRepoProcess(req.params.provider, req.params.id);
       res.json({ ok: true, ...getRepoRuntimeSnapshot(req.params.id), started });
@@ -2057,15 +2181,24 @@ function registerReposRoutes({
       const appError = knownErrors[err.code]?.()
         || AppError.badGateway("Unable to start repository runtime", { cause: err });
       return sendAppError(res, appError, req);
+    } finally {
+      if (operation.owner) operation.rt.busy = false;
     }
   });
 
   // POST /api/connectors/:provider/projects/:id/runtime/stop
   app.post("/api/connectors/:provider/projects/:id/runtime/stop", requireAuth,
     auditWrite({ provider: (req) => req.params.provider, action: "Stop runtime" }),
-    (req, res) => {
-    const stopped = stopRepoProcess(req.params.id);
-    res.json({ ok: true, ...getRepoRuntimeSnapshot(req.params.id), stopped });
+    async (req, res) => {
+    const operation = beginRuntimeOperation(req, res, "stop");
+    if (!operation) return;
+    try {
+      const stopped = await stopRepoProcess(req.params.id, req.body?.confirmPid);
+      if (stopped instanceof AppError) return sendAppError(res, stopped, req);
+      res.json({ ok: true, ...getRepoRuntimeSnapshot(req.params.id), stopped });
+    } finally {
+      if (operation.owner) operation.rt.busy = false;
+    }
   });
 
   // GitLab config/test/sync routes live in connectors/community/gitlab.
@@ -3237,4 +3370,4 @@ function registerReposRoutes({
   return { attachRepoSettings, attachCloneState, reposDb, commitIdentityFor };
 }
 
-module.exports = { registerReposRoutes, gitlabProjectRef, networkToolsEntrypoint };
+module.exports = { registerReposRoutes, waitForRepoReady, gitlabProjectRef, networkToolsEntrypoint };

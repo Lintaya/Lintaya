@@ -3817,6 +3817,11 @@ function ReposView({ provider = "gitlab", connectorType, connectorName }) {
   const [tagFilter, setTagFilter] = useState([]);
   const [selected, setSelected]   = useState(null);
   const [browserTarget, setBrowserTarget] = useState(null);
+  // Each Play owns a distinct logs object, even when retrying the same repo.
+  const recoverPlay = useCallback((logs, url) => {
+    setBrowserTarget(t => t?.logs === logs && t.phase === "error" && t.playFailed
+      ? { ...t, url, phase: null, error: null, playFailed: false } : t);
+  }, []);
   const [view, setView]           = useState("grid"); // grid | list | group
   const [settingsRepo, setSettingsRepo] = useState(null);
   const [linkingRepo, setLinkingRepo] = useState(null);
@@ -3827,6 +3832,7 @@ function ReposView({ provider = "gitlab", connectorType, connectorName }) {
   // de sus paquetes: la primera vez se pide confirmación. `thenPlay` encadena
   // el Play que la disparó una vez instaladas.
   const [confirmInstall, setConfirmInstall] = useState(null);
+  const [confirmStop, setConfirmStop] = useState(null);
 
   const tagProvider = useCallback((list) => (list || []).map(r => ({ ...r, provider })), [provider]);
 
@@ -3927,18 +3933,19 @@ function ReposView({ provider = "gitlab", connectorType, connectorName }) {
   // `confirmed` salta el aviso de instalación (ya lo aceptó el usuario);
   // devuelve el localClone actualizado, o null si falló o quedó a la espera
   // de confirmación.
-  const prepareEnv = useCallback(async (repo, { confirmed = false, thenPlay = false } = {}) => {
+  const prepareEnv = useCallback(async (repo, { confirmed = false, thenPlay = false, installLogs } = {}) => {
     if (!repo?.id || preparingEnvId === repo.id) return null;
     const isNode = repo.localClone?.runtime === "node";
     if (isNode && !confirmed && !repo.localClone?.depsInstalled) {
       setConfirmInstall({ repo, thenPlay });
       return null;
     }
+    const logs = installLogs || { provider, repoId: repo.id };
     setPreparingEnvId(repo.id);
     // En Node la instalación puede tardar minutos: el visor se abre ya con el
     // log en vivo en vez de dejar un botón "Preparando…" sin más señal.
     if (isNode) {
-      setBrowserTarget({ url: null, phase: "installing", label: repo.name, app: { name: repo.name, color: "#0ea5e9" }, logs: { provider, repoId: repo.id } });
+      setBrowserTarget({ url: null, phase: "installing", label: repo.name, app: { name: repo.name, color: "#0ea5e9" }, logs });
     }
     try {
       const r = await window.HQ_API.request(`/api/connectors/${provider}/projects/${encodeURIComponent(repo.id)}/prepare-env`, { method: "POST" });
@@ -3949,11 +3956,11 @@ function ReposView({ provider = "gitlab", connectorType, connectorName }) {
       setRepos(prev => prev.map(item => item.id === repo.id ? { ...item, localClone } : item));
       setSelected(curr => curr?.id === repo.id ? { ...curr, localClone } : curr);
       toast(rt("ui.repos.envDone", "Environment ready · {0}", { 0: r.installMode || "venv" }), "ok");
-      if (isNode && !thenPlay) setBrowserTarget(t => (t?.logs?.repoId === repo.id && !t.url ? { ...t, phase: "installed" } : t));
+      if (isNode && !thenPlay) setBrowserTarget(t => (t?.logs === logs && !t.url ? { ...t, phase: "installed" } : t));
       return localClone;
     } catch (e) {
       toast(window.I18N.t("ui.repos.prepareFailed", "Could not prepare the environment:") + " " + e.message, "error");
-      if (isNode) setBrowserTarget(t => (t?.logs?.repoId === repo.id && !t.url ? { ...t, phase: "error", error: runtimeFailureMessage(e) } : t));
+      if (isNode) setBrowserTarget(t => (t?.logs === logs && !t.url ? { ...t, phase: "error", error: runtimeFailureMessage(e) } : t));
       return null;
     } finally {
       setPreparingEnvId(null);
@@ -4011,7 +4018,7 @@ function ReposView({ provider = "gitlab", connectorType, connectorName }) {
     }
   }, [browserTarget, loadNetworkTools]);
 
-  const playGenericRepo = useCallback(async (repo, isRunning) => {
+  const playGenericRepo = useCallback(async (repo, isRunning, installLogs) => {
     if (!repo?.localClone?.path) return;
     const app = { name: repo.name, color: "#0ea5e9" };
     const logs = { provider, repoId: repo.id };
@@ -4025,7 +4032,8 @@ function ReposView({ provider = "gitlab", connectorType, connectorName }) {
     setPlayingRepoId(repo.id);
     // El visor se abre mientras arranca, con el log del proceso: la primera
     // compilación de un dev server puede tardar y así se ve qué está haciendo.
-    if (!isRunning) setBrowserTarget({ url: null, phase: "starting", label: repo.name, app, logs });
+    const target = { url: null, phase: "starting", label: repo.name, app, logs };
+    setBrowserTarget(t => installLogs && t?.logs !== installLogs ? t : target);
     try {
       let runtime;
       if (!isRunning) {
@@ -4036,26 +4044,32 @@ function ReposView({ provider = "gitlab", connectorType, connectorName }) {
         runtime = runtime[repo.id];
       }
       setRepoRuntimes(prev => ({ ...prev, [repo.id]: runtime }));
-      setBrowserTarget({ url: runtime?.url, label: repo.name, app, logs });
+      setBrowserTarget(t => t?.logs === logs ? { url: runtime?.url, label: repo.name, app, logs } : t);
     } catch (e) {
       toast(window.I18N.t("ui.repos.startFailed", "Could not open {0}: ", { 0: repo.name }) + e.message, "error");
-      setBrowserTarget(t => (t?.logs?.repoId === repo.id && !t.url ? { ...t, phase: "error", error: runtimeFailureMessage(e) } : t));
+      setBrowserTarget(t => (t?.logs === logs && !t.url ? { ...t, phase: "error", playFailed: !isRunning, error: runtimeFailureMessage(e) } : t));
     } finally {
       setPlayingRepoId(null);
       loadRepoRuntimes();
     }
   }, [loadRepoRuntimes, provider, prepareEnv]);
 
-  const stopGenericRepo = useCallback(async (repo) => {
+  const stopGenericRepo = useCallback(async (repo, confirmPid) => {
     setPlayingRepoId(repo.id);
     try {
-      await window.HQ_API.request(`/api/connectors/${provider}/projects/${encodeURIComponent(repo.id)}/runtime/stop`, { method: "POST" });
+      await window.HQ_API.request(`/api/connectors/${provider}/projects/${encodeURIComponent(repo.id)}/runtime/stop`, {
+        method: "POST", body: { confirmPid },
+      });
       setRepoRuntimes(prev => ({ ...prev, [repo.id]: { ...(prev[repo.id] || {}), status: "stopped" } }));
       if (browserTarget?.url && browserTarget.url === repoRuntimes[repo.id]?.url) {
         setBrowserTarget(null);
       }
       toast(rt("ui.repos.appStopped", "{0} stopped", { 0: repo.name }), "ok");
     } catch (e) {
+      if (e.code === "REPO_RUNTIME_NOT_OWNED" && Number.isSafeInteger(e.details?.pid)) {
+        setConfirmStop({ repo, pid: e.details.pid });
+        return;
+      }
       toast(window.I18N.t("ui.repos.stopFailed", "Could not stop {0}: ", { 0: repo.name }) + e.message, "error");
     } finally {
       setPlayingRepoId(null);
@@ -4245,7 +4259,17 @@ function ReposView({ provider = "gitlab", connectorType, connectorName }) {
           logs={browserTarget.logs}
           phase={browserTarget.phase}
           error={browserTarget.error}
+          onRunning={browserTarget.playFailed ? recoverPlay : undefined}
           onClose={() => setBrowserTarget(null)}
+        />
+      )}
+      {confirmStop && (
+        <window.ConfirmModal
+          title={rt("ui.repos.stopTitle", "Stop {0} (PID {1})?", { 0: confirmStop.repo.name, 1: confirmStop.pid })}
+          message={rt("ui.repos.stopMessage", "This server was already running when you pressed Play. Lintaya didn’t start it. Stop it anyway?")}
+          confirmLabel={rt("ui.repos.stopAnyway", "Stop anyway")}
+          onClose={() => setConfirmStop(null)}
+          onConfirm={() => { stopGenericRepo(confirmStop.repo, confirmStop.pid); }}
         />
       )}
       {confirmInstall && (
@@ -4258,8 +4282,9 @@ function ReposView({ provider = "gitlab", connectorType, connectorName }) {
             // Sin await: el modal cierra de inmediato y el progreso de la
             // instalación se sigue en el visor con el log en vivo.
             const { repo, thenPlay } = confirmInstall;
-            prepareEnv(repo, { confirmed: true, thenPlay }).then((localClone) => {
-              if (localClone && thenPlay) playGenericRepo({ ...repo, localClone }, false);
+            const installLogs = { provider, repoId: repo.id };
+            prepareEnv(repo, { confirmed: true, thenPlay, installLogs }).then((localClone) => {
+              if (localClone && thenPlay) playGenericRepo({ ...repo, localClone }, false, installLogs);
             });
           }}
         />
@@ -4271,25 +4296,30 @@ function ReposView({ provider = "gitlab", connectorType, connectorName }) {
 // Full-screen viewer for an app a repo runs locally (network-tools, VS Code Web, a Play'd dev
 // server). Open/Play used to hand the URL to window.AppBrowser, which nothing defines, so the click
 // started the app and then showed nothing. A shell-provided AppBrowser still wins when present.
-function RepoAppBrowser({ url, title, appColor, onClose, logs, phase, error }) {
+function RepoAppBrowser({ url, title, appColor, onClose, logs, phase, error, onRunning }) {
   const Viewer = window.AppBrowser || RepoIframeViewer;
-  return <Viewer url={url} title={title} appColor={appColor} onClose={onClose} logs={logs} phase={phase} error={error} />;
+  return <Viewer url={url} title={title} appColor={appColor} onClose={onClose} logs={logs} phase={phase} error={error} onRunning={onRunning} />;
 }
 
 // Log en vivo del runtime de un repo (instalación de dependencias + salida del
 // dev server), leído de GET /api/connectors/:provider/runtimes cada segundo.
-function useRepoRuntimeLogs(logs) {
+function useRepoRuntimeLogs(logs, onRunning) {
   const [lines, setLines] = useState([]);
   useEffect(() => {
     if (!logs?.provider || logs.repoId == null) return undefined;
     let alive = true;
     const load = () => window.HQ_API.request(`/api/connectors/${logs.provider}/runtimes`)
-      .then((all) => { if (alive) setLines(all?.[logs.repoId]?.logs || []); })
+      .then((all) => {
+        if (!alive) return;
+        const runtime = all?.[logs.repoId];
+        setLines(runtime?.logs || []);
+        if (runtime?.status === "running" && runtime.url) onRunning?.(logs, runtime.url);
+      })
       .catch(() => {});
     load();
     const timer = setInterval(load, 1000);
     return () => { alive = false; clearInterval(timer); };
-  }, [logs?.provider, logs?.repoId]);
+  }, [logs, onRunning]);
   return lines;
 }
 
@@ -4327,8 +4357,8 @@ const RUNTIME_PHASE_LABELS = {
   get error() { return rt("ui.repos.phaseError", "Failed — check the log below."); },
 };
 
-function RepoIframeViewer({ url, title, appColor, onClose, logs, phase, error }) {
-  const lines = useRepoRuntimeLogs(logs);
+function RepoIframeViewer({ url, title, appColor, onClose, logs, phase, error, onRunning }) {
+  const lines = useRepoRuntimeLogs(logs, onRunning);
   // Con la app arriba el log queda plegado; mientras no hay URL (instalando,
   // arrancando o con error) el log es lo único que hay que ver.
   const [logsOpen, setLogsOpen] = useState(false);
@@ -4348,7 +4378,8 @@ function RepoIframeViewer({ url, title, appColor, onClose, logs, phase, error })
   // última ruta de cada app se recuerda: cerrar el visor y volver con "Open"
   // regresaba a "/" y había que escribirla otra vez.
   const pathKey = logs?.repoId != null ? `repo:${logs.repoId}` : url;
-  const initialPath = () => (url && lastRuntimePath(pathKey)) || "/";
+  const landing = () => { const u = new URL(url); return u.pathname + u.search + u.hash; };
+  const initialPath = () => (url && (lastRuntimePath(pathKey) || landing())) || "/";
   const [address, setAddress] = useState(initialPath);
   const [src, setSrc] = useState(() => (url ? new URL(initialPath(), url).href : url));
   useEffect(() => {
@@ -4370,7 +4401,7 @@ function RepoIframeViewer({ url, title, appColor, onClose, logs, phase, error })
         <span style={{ fontSize: 13, fontWeight: 600 }}>{title}</span>
         {url && logs ? (
           <form onSubmit={go} style={{ display: "flex", alignItems: "center", gap: 0, minWidth: 0, flex: "0 1 420px" }}>
-            <span style={{ fontSize: 12, color: "var(--muted-fg)", fontFamily: "var(--font-mono)", whiteSpace: "nowrap" }}>{url.replace(/\/$/, "")}</span>
+            <span style={{ fontSize: 12, color: "var(--muted-fg)", fontFamily: "var(--font-mono)", whiteSpace: "nowrap" }}>{new URL(url).origin}</span>
             <input value={address} onChange={e => setAddress(e.target.value)} aria-label={rt("ui.repos.path", "Path")} spellCheck={false}
               style={{ flex: 1, minWidth: 60, height: 24, padding: "0 6px", marginLeft: 2, border: "1px solid var(--border)", borderRadius: 5, fontSize: 12, fontFamily: "var(--font-mono)" }} />
           </form>

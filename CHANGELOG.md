@@ -12,6 +12,14 @@ Semantic Versioning, beginning with prereleases before the first stable release.
 - With Herdr enabled, the Assistant can list open agents and read the installed hc manual. MCP clients get the manual too.
 - An optional localhost panel lets you read, message and interrupt open Herdr agents with the approval password.
 - Enable Herdr in Connectors to see open local agents and their status in Agents → Activity.
+- The read-only MCP tool `repo_runtimes` shows Play status and recent logs across providers.
+
+### Fixed
+
+- Stop asks before closing an existing Astro server and rechecks its PID. Play ignores commented-out default locales.
+- Play reuses an existing Astro dev server and opens the default locale when the root page returns 404.
+- Play waits up to five minutes for Node dev servers. If a server starts after
+  Play reports an error, its open viewer now loads the app automatically.
 
 ## [0.1.0-beta.4] - 2026-12-24
 
