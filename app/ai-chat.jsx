@@ -393,7 +393,7 @@ function AIChat({ open, onClose, isMobile, onOpenSettings }) {
           width: 28, height: 28, borderRadius: 7, flexShrink: 0,
           background: "linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 60%, black))",
           color: "white", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 13,
-        }}>✦</div>
+        }}><LighthouseIcon size={18} /></div>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontSize: 13.5, fontWeight: 600, display: "flex", alignItems: "center", gap: 6 }}>{window.I18N.t("ui.assistant.title", "Assistant")} {keyOk && <HealthBadge health={health} />}
           </div>
@@ -608,6 +608,16 @@ if (!document.getElementById("ai-chat-styles")) {
 }
 
 // ── Launcher button ───────────────────────────────────────────────────────────
+// El faro de la marca reducido a una silueta, con su base en L: el
+// logo completo no se lee a este tamaño. Toma el color del texto.
+function LighthouseIcon({ size }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style={{ display: "block" }}>
+      <path d="M9 1.8 13.4 5H4.6zM6 5.8h6v2.8H6zM4.8 9.4h8.4V11H4.8zM6.2 11.8h5.6v6.4h8.4l2 4H3.2l2.4-4z" />
+    </svg>
+  );
+}
+
 function AILauncher({ onClick, isMobile }) {
   window.I18N.useLocale();
   return (
@@ -624,7 +634,7 @@ function AILauncher({ onClick, isMobile }) {
       onMouseDown={e => e.currentTarget.style.transform = "scale(0.93)"}
       onMouseUp={e => e.currentTarget.style.transform = ""}
       onMouseLeave={e => e.currentTarget.style.transform = ""}>
-      ✦
+      <LighthouseIcon size={30} />
     </button>
   );
 }

@@ -1401,9 +1401,9 @@ function App() {
             </button>
             <div style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center" }} title={availableModules.find(module => module.route === route)?.label || window.I18N.t(`nav.${route}.label`, route === "settings" ? "Settings" : "Lintaya")}>
               <img
-                src={tweaks.dark ? "assets/brand/lintaya-mark-dark.png" : "assets/brand/lintaya-mark-light.png"}
+                src={tweaks.dark ? "assets/brand/lintaya-logo-dark.png" : "assets/brand/lintaya-logo-light.png"}
                 alt="Lintaya"
-                style={{ display: "block", width: "auto", height: 30, objectFit: "contain", objectPosition: "left center" }}
+                style={{ display: "block", width: "auto", height: 34, maxWidth: "100%", objectFit: "contain", objectPosition: "left center" }}
               />
             </div>
             <button onClick={() => setCmdOpen(true)} aria-label={t("shell.search")} style={iconBtn}>
