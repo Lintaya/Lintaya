@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lintaya</title>
+<style>
+:root { --fg: #17212b; --muted: #55616d; --line: #d9dfe5; --working: #1d5fbf; --free: #217a3c; --blocked: #8f5700; --error: #b3261e; color-scheme: light; }
+:root[data-theme="dark"] { --fg: #eef2f5; --muted: #a5b0ba; --line: #3a444d; --working: #8bb8ff; --free: #7fd39a; --blocked: #f2b95c; --error: #ff9d94; color-scheme: dark; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; padding: 12px; font: 15px/1.4 var(--font-sans, system-ui), system-ui, sans-serif; color: var(--fg); background: transparent; overflow-wrap: anywhere; }
+header { display: flex; align-items: center; gap: 8px; }
+header img { height: 28px; width: auto; flex: none; }
+/* The lighthouse has a dark roof: on a dark card it needs a light base. */
+:root[data-theme="dark"] header img { height: 32px; padding: 3px; border-radius: 7px; background: #eef2f5; }
+h1 { flex: 1; min-width: 0; margin: 0; font-size: 16px; font-weight: 600; }
+button { flex: none; min-width: 44px; min-height: 44px; padding: 0 12px; font: inherit; font-size: 14px; color: inherit; background: transparent; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+button:disabled { opacity: .6; cursor: default; }
+button:focus-visible { outline: 2px solid var(--working); outline-offset: 2px; }
+#counts { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 8px 0 0; font-weight: 600; }
+ul { list-style: none; margin: 8px 0 0; padding: 0; }
+li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; padding: 9px 0; border-top: 1px solid var(--line); }
+li > * { min-width: 0; }
+.who { flex: 1 1 0; }
+.status { flex: none; font-weight: 600; }
+.status::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: currentColor; }
+.where { flex: 1 0 100%; }
+.small, .where, #note { font-size: 13px; color: var(--muted); }
+#note { margin: 8px 0 0; }
+.working { color: var(--working); } .free { color: var(--free); } .blocked { color: var(--blocked); } .error { color: var(--error); } .other { color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+<img alt="Lintaya" src="data:image/png;base64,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">
+<h1 id="title"></h1>
+<button id="refresh" type="button" hidden></button>
+</header>
+<p id="counts" hidden></p>
+<ul id="list" hidden></ul>
+<p id="note" aria-live="polite"></p>
+<script>
+// Speaks MCP Apps (2026-01-26) directly: no library and no network. Agent names
+// and folders are data, so they only ever go through textContent.
+const TEXT = {
+  en: { title: "Agents in Herdr", refresh: "Refresh", loading: "Reading…", read: "Read at {0}", empty: "No agents open.",
+    working: "Working", blocked: "Needs you", error: "Error", free: "Free", other: "Unknown", answer: "Answer it in Herdr.",
+    off: "Herdr is off. Turn it on in Lintaya, under Connectors.", missing: "Herdr is not installed on this computer.",
+    closed: "Herdr is closed.", failed: "Could not read the agents." },
+  es: { title: "Agentes en Herdr", refresh: "Actualizar", loading: "Leyendo…", read: "Leído: {0}", empty: "No hay agentes abiertos.",
+    working: "Trabajando", blocked: "Te necesita", error: "Error", free: "Libre", other: "Sin datos", answer: "Respóndele en Herdr.",
+    off: "Herdr está apagado. Actívalo en Lintaya, en Conectores.", missing: "Herdr no está instalado en este equipo.",
+    closed: "Herdr está cerrado.", failed: "No se pudieron leer los agentes." },
+};
+const ORDER = ["blocked", "error", "working", "other", "free"];
+const CLIENTS = { "claude-code": "Claude", claude: "Claude", codex: "Codex", qodercli: "Qoder", gemini: "Gemini", opencode: "OpenCode", cursor: "Cursor" };
+const $ = id => document.getElementById(id);
+const waiting = new Map();
+let nextId = 0, locale = navigator.language, words = TEXT.en, last = null, busy = false;
+
+function post(message) { parent.postMessage({ jsonrpc: "2.0", ...message }, "*"); }
+function ask(method, params) {
+  return new Promise((resolve, reject) => {
+    const id = ++nextId;
+    const timer = setTimeout(() => { waiting.delete(id); reject(new Error("timeout")); }, 20000);
+    waiting.set(id, message => { clearTimeout(timer); waiting.delete(id); message.error ? reject(new Error("failed")) : resolve(message.result); });
+    post({ id, method, params });
+  });
+}
+function kind(status) {
+  if (status === "idle" || status === "done") return "free";
+  return ["working", "blocked", "error"].includes(status) ? status : "other";
+}
+function add(parentNode, tag, className, text) {
+  const node = document.createElement(tag);
+  node.className = className;
+  node.textContent = text;
+  parentNode.append(node);
+  return node;
+}
+// The tool answers with a one-line summary first and its JSON last.
+function parse(result) {
+  if (!result || result.isError) return { errorCode: "failed" };
+  try {
+    const data = JSON.parse(result.content.filter(part => part.type === "text").at(-1).text);
+    if (data.enabled === false) return { errorCode: "off" };
+    return Array.isArray(data.agents) ? data : { errorCode: "failed" };
+  } catch { return { errorCode: "failed" }; }
+}
+function render() {
+  words = TEXT[/^es\b/i.test(locale || "") ? "es" : "en"];
+  document.documentElement.lang = words === TEXT.es ? "es" : "en";
+  $("title").textContent = words.title;
+  $("refresh").textContent = words.refresh;
+  $("refresh").disabled = busy;
+  const failure = last?.errorCode && String(last.errorCode).replace("herdr.", "");
+  const agents = failure || !last ? [] : last.agents.map(agent => ({ ...agent, kind: kind(agent.status) }));
+  agents.sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind));
+  $("counts").replaceChildren();
+  $("list").replaceChildren();
+  $("counts").hidden = $("list").hidden = !agents.length;
+  for (const name of ["working", "blocked", "error", "free", "other"]) {
+    const total = agents.filter(agent => agent.kind === name).length;
+    if (total || name === "working") add($("counts"), "span", name, `${words[name]}: ${total}`);
+  }
+  for (const agent of agents) {
+    const row = add($("list"), "li", "", "");
+    const who = add(row, "span", "who", "");
+    add(who, "b", "", CLIENTS[agent.client] || agent.client || words.other);
+    add(who, "span", "small", " " + [agent.name, agent.address].filter(Boolean).join(" · "));
+    add(row, "span", "status " + agent.kind, words[agent.kind]);
+    add(row, "span", "where", [agent.folder, agent.kind === "blocked" && words.answer].filter(Boolean).join(" · "));
+  }
+  if (busy || !last) $("note").textContent = words.loading;
+  else if (failure) $("note").textContent = words[["off", "missing", "closed"].includes(failure) ? failure : "failed"];
+  else {
+    const at = new Date(last.checkedAt);
+    const today = at.toDateString() === new Date().toDateString();
+    const when = isNaN(at) ? "" : at.toLocaleString(locale || undefined, today ? { timeStyle: "short" } : { dateStyle: "medium", timeStyle: "short" });
+    $("note").textContent = [!agents.length && words.empty, when && words.read.replace("{0}", when)].filter(Boolean).join(" ");
+  }
+}
+function applyContext(context = {}) {
+  if (context.locale) locale = context.locale;
+  if (context.theme) document.documentElement.dataset.theme = context.theme;
+  const font = context.styles?.variables?.["--font-sans"];
+  if (font) document.documentElement.style.setProperty("--font-sans", font);
+  const safe = context.safeAreaInsets;
+  if (safe) document.body.style.padding = ["top", "right", "bottom", "left"].map(side => 12 + (Number(safe[side]) || 0) + "px").join(" ");
+  render();
+}
+addEventListener("message", event => {
+  if (event.source !== parent) return;
+  const message = event.data || {};
+  if (message.method === "ui/notifications/tool-result") { last = parse(message.params); render(); }
+  else if (message.method === "ui/notifications/host-context-changed") applyContext(message.params);
+  else if (message.method === "ping" || message.method === "ui/resource-teardown") post({ id: message.id, result: {} });
+  else if (!message.method) waiting.get(message.id)?.(message);
+});
+$("refresh").onclick = async () => {
+  busy = true; render();
+  try { last = parse(await ask("tools/call", { name: "herdr_sync", arguments: {} })); }
+  catch { last = { errorCode: "failed" }; }
+  busy = false; render();
+};
+applyContext({ theme: matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light" });
+ask("ui/initialize", { protocolVersion: "2026-01-26", appInfo: { name: "lintaya-agents", version: "1.0.0" }, appCapabilities: {} }).then(result => {
+  applyContext(result.hostContext);
+  $("refresh").hidden = !result.hostCapabilities?.serverTools;
+  post({ method: "ui/notifications/initialized" });
+  new ResizeObserver(() => post({ method: "ui/notifications/size-changed",
+    params: { width: document.documentElement.scrollWidth, height: Math.ceil(document.body.getBoundingClientRect().height) } })).observe(document.body);
+}).catch(() => { last ||= { errorCode: "failed" }; render(); });
+</script>
+</body>
+</html>

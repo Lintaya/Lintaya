@@ -353,3 +353,38 @@ test("repo_runtimes reads global snapshots, filters ids and bounds recent logs",
   assert.deepEqual((await read({ limit: 999 }))[42].logs, logs.slice(-200));
   assert.deepEqual(await read({ repoId: "missing" }), {});
 });
+
+test("the agent list carries a self-contained card for clients that support MCP Apps", async (t) => {
+  const data = { enabled: true, available: true, checkedAt: "2026-01-01T00:00:00.000Z", errorCode: null,
+    agents: [{ address: "t1", name: "", client: "codex", folder: "~", status: "working", where: "~ / 1" }] };
+  const action = id => ({ connectorTypeId: "herdr", id, title: id, effect: "read", inputSchema: { type: "object" } });
+  const server = http.createServer((req, res) => {
+    res.setHeader("Content-Type", "application/json");
+    if (req.url === "/api/actions") return res.end(JSON.stringify([action("status"), action("sync")]));
+    if (req.url === "/api/connectors/herdr/actions/sync") return res.end(JSON.stringify({ result: data }));
+    res.end("[]");
+  });
+  const port = await listen(server);
+  t.after(() => close(server));
+  const client = new Client({ name: "card-test", version: "1.0.0" });
+  t.after(() => client.close());
+  await client.connect(new StdioClientTransport({
+    command: process.execPath,
+    args: [path.join(__dirname, "..", "mcp-server.js")],
+    env: { LINTAYA_API_URL: `http://127.0.0.1:${port}`, LINTAYA_TOKEN: "test" },
+    stderr: "pipe",
+  }));
+  const tools = (await client.listTools()).tools;
+  assert.deepEqual(tools.filter(tool => tool._meta?.ui).map(tool => tool.name), ["herdr_sync"]);
+  const uri = tools.find(tool => tool.name === "herdr_sync")._meta.ui.resourceUri;
+  assert.deepEqual((await client.listResources()).resources.map(r => [r.uri, r.mimeType]), [[uri, "text/html;profile=mcp-app"]]);
+  const page = (await client.readResource({ uri })).contents[0];
+  assert.equal(page.mimeType, "text/html;profile=mcp-app");
+  assert.doesNotMatch(page.text, /https?:|innerHTML|fetch\(|eval\(/);
+  assert.deepEqual([...page.text.matchAll(/ask\("tools\/call", \{ name: "(\w+)"/g)].map(m => m[1]), ["herdr_sync"]);
+  // The card reads the last text block, and so does a client without cards.
+  const content = (await client.callTool({ name: "herdr_sync", arguments: {} })).content;
+  assert.equal(content[0].text, "1 result.");
+  assert.deepEqual(JSON.parse(content.at(-1).text), data);
+  await assert.rejects(client.readResource({ uri: "ui://lintaya/../mcp-server.js" }), /Unknown resource/);
+});

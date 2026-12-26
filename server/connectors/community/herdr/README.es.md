@@ -30,7 +30,7 @@ Las rutas parten de `/api/connectors/herdr` y requieren autenticación Bearer. L
 
 Las acciones de lectura `status` y `sync` reciben un objeto vacío y devuelven el modelo de [actions.js](actions.js). Solo se incluyen terminales activas con estado o cliente reconocido. Cada registro contiene address, name, client, folder, status y where. El directorio personal se abrevia con ~. Sin estado se muestra Iniciando y los valores imprevistos quedan como desconocidos. Un programa que publique estado puede aparecer como agente. La lista no se guarda en disco. Los errores distinguen falta de instalación, acceso denegado, falta de respuesta y formato inválido.
 
-La acción de lectura `guide` devuelve el manual de la versión instalada, por `topic` o por `command`. Los clientes MCP reciben estas acciones como `herdr_status`, `herdr_sync` y `herdr_guide`. Con la conexión activa, el Asistente integrado puede listar los agentes y leer el manual. En ese caso, los nombres, carpetas y estados llegan al proveedor de IA que tenga configurado. Ninguno puede enviar, abrir ni cerrar nada.
+La acción de lectura `guide` devuelve el manual de la versión instalada, por `topic` o por `command`. Los clientes MCP reciben estas acciones como `herdr_status`, `herdr_sync` y `herdr_guide`. Con la conexión activa, el Asistente integrado puede listar los agentes y leer el manual. En ese caso, los nombres, carpetas y estados llegan al proveedor de IA que tenga configurado. Ninguno puede enviar, abrir ni cerrar nada. En los clientes compatibles con MCP Apps, `herdr_sync` muestra además una [tarjeta](../../../mcp-cards/agents.html) con el estado de cada agente y un botón para actualizarla.
 
 ## Panel local opcional
 

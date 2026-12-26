@@ -49,7 +49,7 @@
 //   }
 
 const { randomUUID } = require("node:crypto");
-const { Server, CLIENT_INFO_META_KEY } = require("@modelcontextprotocol/server");
+const { Server, CLIENT_INFO_META_KEY, ProtocolError, ProtocolErrorCode } = require("@modelcontextprotocol/server");
 const { serveStdio } = require("@modelcontextprotocol/server/stdio");
 const { apiPathSegment } = require("./core/mcp-path");
 
@@ -931,6 +931,30 @@ function serverIcons() {
   }
 }
 
+// ── Cards (MCP Apps) ─────────────────────────────────────────────────────────
+// A client that supports MCP Apps draws this page with the tool's result; any
+// other ignores the _meta and shows the same result as text. The page is
+// self-contained: it loads nothing and can only call this server's tools.
+const CARD_MIME = "text/html;profile=mcp-app";
+const CARDS = [{ uri: "ui://lintaya/agents.html", tool: "herdr_sync", title: "Agents in Herdr", file: "agents.html" }];
+
+function withCard(tool) {
+  const card = CARDS.find(entry => entry.tool === tool.name);
+  // The flat key is the older spelling, still the only one some clients read.
+  return card ? { ...tool, _meta: { ui: { resourceUri: card.uri }, "ui/resourceUri": card.uri } } : tool;
+}
+
+function listCards() {
+  return { resources: CARDS.map(card => ({ uri: card.uri, name: card.file, title: card.title, mimeType: CARD_MIME })) };
+}
+
+function readCard(request) {
+  const card = CARDS.find(entry => entry.uri === request.params.uri);
+  if (!card) throw new ProtocolError(ProtocolErrorCode.InvalidParams, "Unknown resource");
+  const text = require("node:fs").readFileSync(require("node:path").join(__dirname, "mcp-cards", card.file), "utf8");
+  return { contents: [{ uri: card.uri, mimeType: CARD_MIME, text, _meta: { ui: { prefersBorder: true } } }] };
+}
+
 // The connected agent's name, for the activity feed and the draft. Display only.
 let clientName = "";
 
@@ -953,7 +977,7 @@ async function listTools() {
   });
   const tools = [...handWritten, ...builder.map(b => b.def), ...(builder.length ? [APPROVAL_STATUS_TOOL] : []), ...generated];
   toolTitles = new Map(tools.map(tool => [tool.name, tool.title || tool.name]));
-  return { tools };
+  return { tools: tools.map(withCard) };
 }
 
 // ── Step summaries and the live activity feed ─────────────────────────────────
@@ -972,7 +996,7 @@ function countOf(data) {
   if (Array.isArray(data)) return data.length;
   if (!data || typeof data !== "object") return null;
   if (Number.isFinite(data.total)) return data.total;
-  for (const key of ["results", "items", "vms", "hosts", "steps"]) {
+  for (const key of ["results", "items", "vms", "hosts", "steps", "agents"]) {
     if (Array.isArray(data[key])) return data[key].length;
   }
   return null;
@@ -1039,9 +1063,11 @@ async function callTool(request) {
 function buildServer() {
   const server = new Server(
     { name: "lintaya", title: "Lintaya", version: "1.0.0", icons: serverIcons(), websiteUrl: "https://lintaya.com" },
-    { capabilities: { tools: {} } }
+    { capabilities: { tools: {}, resources: {} } }
   );
   server.setRequestHandler("tools/list", listTools);
+  server.setRequestHandler("resources/list", listCards);
+  server.setRequestHandler("resources/read", readCard);
   server.setRequestHandler("tools/call", (request, ctx) => {
     // Protocol 2026-07-28 names the client on every request; older ones only in the handshake.
     clientName = ctx.mcpReq.envelope?.[CLIENT_INFO_META_KEY]?.name || server.getClientVersion()?.name || "";

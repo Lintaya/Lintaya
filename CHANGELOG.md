@@ -10,6 +10,7 @@ Semantic Versioning, beginning with prereleases before the first stable release.
 ### Added
 
 - With Herdr enabled, the Assistant can list open agents and read the installed hc manual. MCP clients get the manual too.
+- In MCP clients that support MCP Apps, listing Herdr agents shows a card with their state.
 - An optional localhost panel lets you read, message and interrupt open Herdr agents with the approval password.
 - Enable Herdr in Connectors to see open local agents and their status in Agents → Activity.
 - The read-only MCP tool `repo_runtimes` shows Play status and recent logs across providers.

@@ -30,7 +30,7 @@ All paths below start with `/api/connectors/herdr`. Use Bearer authentication. A
 
 The read actions `status` and `sync` accept an empty object and return the snapshot defined in [actions.js](actions.js). Only live rows with a status or a recognized client are included. Each has address, name, client, folder, status and where. The home prefix becomes ~. Missing status means starting. Unexpected values become unknown. A program reporting a status can appear as an agent. The server stores no agent list. Errors distinguish missing CLI, denied access, no response and invalid JSON or structure.
 
-The read action `guide` returns the manual of the installed version, by `topic` or by `command`. MCP clients get these actions as `herdr_status`, `herdr_sync` and `herdr_guide`. While the connection is enabled, the built-in Assistant can list agents and read the manual. Agent names, folders and statuses then reach the AI provider configured for it. Neither can send, open or close anything.
+The read action `guide` returns the manual of the installed version, by `topic` or by `command`. MCP clients get these actions as `herdr_status`, `herdr_sync` and `herdr_guide`. While the connection is enabled, the built-in Assistant can list agents and read the manual. Agent names, folders and statuses then reach the AI provider configured for it. Neither can send, open or close anything. In clients that support MCP Apps, `herdr_sync` also shows a [card](../../../mcp-cards/agents.html) with each agent's state and a refresh button.
 
 ## Optional local panel
 
