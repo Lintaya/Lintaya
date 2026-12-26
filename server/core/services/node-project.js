@@ -27,6 +27,7 @@ const FRAMEWORKS = [
     id: "astro",
     dependency: "astro",
     bin: ["node_modules", "astro", "astro.js"],
+    alternateBins: [["node_modules", "astro", "bin", "astro.mjs"]],
     args: (port) => ["dev", "--host", "127.0.0.1", "--port", String(port)],
   },
   {
@@ -129,8 +130,9 @@ function frameworkBin(repoPath, project, exists) {
   const fw = FRAMEWORKS.find((entry) => entry.id === project?.framework);
   if (!fw) return null;
   const dirs = project.appDir ? [path.join(repoPath, project.appDir), repoPath] : [repoPath];
-  const candidates = dirs.map((dir) => path.join(dir, ...fw.bin));
-  return { fw, file: candidates.find((file) => exists(file)) || null, fallback: candidates[candidates.length - 1] };
+  const bins = [fw.bin, ...(fw.alternateBins || [])];
+  const candidates = dirs.flatMap((dir) => bins.map((bin) => path.join(dir, ...bin)));
+  return { fw, file: candidates.find((file) => exists(file)) || null, fallback: path.join(repoPath, ...fw.bin) };
 }
 
 // Dependencies count as installed once node_modules holds the framework's own
@@ -204,7 +206,56 @@ function nodeDevCommand(repoPath, project, port, {
   return { command: manager, args: ["run", "dev"], shell, env, cwd: repoPath };
 }
 
+function processAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return err.code === "EPERM";
+  }
+}
+
+function runningDevServer(repoPath, project, {
+  exists = fs.existsSync, read = defaultRead, isAlive = processAlive,
+} = {}) {
+  if (!repoPath || project?.framework !== "astro") return null;
+  const file = path.join(repoPath, project.appDir || "", ".astro", "dev.json");
+  try {
+    if (!exists(file)) return null;
+    const { pid, url } = JSON.parse(read(file));
+    if (!Number.isSafeInteger(pid) || pid <= 0 || typeof url !== "string") return null;
+    const parsed = new URL(url);
+    if (!["http:", "https:"].includes(parsed.protocol)
+      || !["127.0.0.1", "localhost", "[::1]"].includes(parsed.hostname)) return null;
+    const port = Number(parsed.port || (parsed.protocol === "https:" ? 443 : 80));
+    return port && isAlive(pid) ? { pid, port, url: parsed.origin } : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function devLandingPath(repoPath, project, { exists = fs.existsSync, read = defaultRead } = {}) {
+  if (!repoPath || project?.framework !== "astro") return null;
+  for (const ext of ["mjs", "js", "ts", "mts"]) {
+    const file = path.join(repoPath, project.appDir || "", "astro.config." + ext);
+    if (!exists(file)) continue;
+    try {
+      const source = read(file).replace(
+        /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|\/\/[^\r\n]*|\/\*[\s\S]*?\*\//g,
+        token => token.startsWith("/") ? " " : token,
+      );
+      const match = source.match(/\bdefaultLocale\s*:\s*(["'])([a-zA-Z0-9_-]+)\1/);
+      return match ? "/" + match[2] + "/" : null;
+    } catch (_) {
+      return null;
+    }
+  }
+  return null;
+}
+
 module.exports = {
+  runningDevServer,
+  devLandingPath,
   detectNodeProject,
   nodeDependenciesInstalled,
   nodeInstallCommand,

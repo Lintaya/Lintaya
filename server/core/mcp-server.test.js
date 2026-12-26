@@ -322,3 +322,34 @@ test("MCP assignment tools carry the agent's session and never offer the person'
     await close(fakeServer);
   }
 });
+
+test("repo_runtimes reads global snapshots, filters ids and bounds recent logs", async (t) => {
+  const logs = Array.from({ length: 205 }, (_, i) => ({ text: String(i) }));
+  const fields = { status: "running", url: "http://localhost:1234", startedAt: "today", lastError: null, entrypoint: "dev" };
+  const server = http.createServer((req, res) => {
+    res.setHeader("Content-Type", "application/json");
+    if (req.method === "GET" && req.url === "/api/connectors/gitlab/runtimes") {
+      return res.end(JSON.stringify({ 42: { ...fields, pid: 123, logs }, other: { ...fields, logs: [] } }));
+    }
+    res.end("[]");
+  });
+  const port = await listen(server);
+  t.after(() => close(server));
+  const client = new Client({ name: "runtime-test", version: "1.0.0" });
+  t.after(() => client.close());
+  await client.connect(new StdioClientTransport({
+    command: process.execPath,
+    args: [path.join(__dirname, "..", "mcp-server.js")],
+    env: { LINTAYA_API_URL: `http://127.0.0.1:${port}`, LINTAYA_TOKEN: "test" },
+    stderr: "pipe",
+  }));
+  const name = "repo_runtimes";
+  const tool = (await client.listTools()).tools.find(entry => entry.name === name);
+  assert.equal(tool.annotations.readOnlyHint, true);
+  assert.match(tool.description, /untrusted/);
+  const read = async args => JSON.parse((await client.callTool({ name, arguments: args })).content[0].text);
+  assert.deepEqual(await read({}), { 42: { ...fields, logs: logs.slice(-50) }, other: { ...fields, logs: [] } });
+  assert.deepEqual(await read({ repoId: "42", limit: 2 }), { 42: { ...fields, logs: logs.slice(-2) } });
+  assert.deepEqual((await read({ limit: 999 }))[42].logs, logs.slice(-200));
+  assert.deepEqual(await read({ repoId: "missing" }), {});
+});

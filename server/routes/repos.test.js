@@ -5,9 +5,10 @@ const path = require("node:path");
 const test = require("node:test");
 
 const { AppError, sendAppError } = require("../core/errors");
-const { registerReposRoutes, gitlabProjectRef, networkToolsEntrypoint } = require("./repos");
+const { EventEmitter } = require("node:events");
+const { registerReposRoutes, waitForRepoReady, gitlabProjectRef, networkToolsEntrypoint } = require("./repos");
 
-function setup({ commitIdentity, resolveConnectorType } = {}) {
+function setup({ commitIdentity, resolveConnectorType, spawn } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "lintaya-repos-"));
   const store = new Map();
   const routes = new Map();
@@ -19,6 +20,7 @@ function setup({ commitIdentity, resolveConnectorType } = {}) {
     delete(route, ...handlers) { routes.set(`DELETE ${route}`, handlers.at(-1)); },
   };
   const repos = registerReposRoutes({
+    spawn,
     app,
     requireAuth(_req, _res, next) { next(); },
     auditWrite() { return (_req, _res, next) => next(); },
@@ -512,4 +514,289 @@ test("network-tools starts from run_windows.py on Windows and from wsgi.py elsew
   assert.equal(networkToolsEntrypoint(clone, "linux", has), path.join(clone, "wsgi.py"));
   // an older clone without the Windows runner keeps the previous entry point
   assert.equal(networkToolsEntrypoint(clone, "win32", () => false), path.join(clone, "wsgi.py"));
+});
+
+test("Node Play can become ready after 97 seconds", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let up = false;
+  const ready = waitForRepoReady(new EventEmitter(), true, () => ({ ok: up }));
+  for (let i = 0; i < 194; i++) {
+    await Promise.resolve();
+    if (i === 193) up = true;
+    t.mock.timers.tick(500);
+  }
+  assert.equal((await ready).ok, true);
+});
+
+function astroRuntime(t) {
+  const child = Object.assign(new EventEmitter(), { pid: 44, kill: t.mock.fn() });
+  const spawn = t.mock.fn(() => child);
+  const kill = t.mock.method(process, "kill", () => true);
+  const fetch = t.mock.method(globalThis, "fetch", async () => ({ status: 200 }));
+  const harness = setup({ spawn });
+  t.after(() => harness.cleanup());
+  const clone = path.join(harness.root, "clone");
+  fs.mkdirSync(path.join(clone, "node_modules", "astro"), { recursive: true });
+  fs.writeFileSync(path.join(clone, "node_modules", "astro", "astro.js"), "");
+  fs.writeFileSync(path.join(clone, "package.json"), '{"dependencies":{"astro":"*"}}');
+  fs.writeFileSync(path.join(clone, "astro.config.mjs"), "export default { i18n: { defaultLocale: 'es' } }");
+  fs.mkdirSync(path.join(clone, ".astro"));
+  harness.store.set("gitlab-clone-state", { site: { path: clone } });
+  const runtime = (action, body) => harness.invoke("POST", "/api/connectors/:provider/projects/:id/runtime/" + action, {
+    params: { provider: "gitlab", id: "site" }, body,
+  });
+  const snapshot = async () => (await harness.invoke("GET", "/api/connectors/:provider/runtimes")).body.site;
+  const url = "http://127.0.0.1:4321";
+  const file = path.join(clone, ".astro", "dev.json");
+  const lock = (pid, origin = url) => fs.writeFileSync(file, JSON.stringify({ pid, url: origin }));
+  lock(42);
+  const targets = () => kill.mock.calls.filter(c => c.arguments[1] !== 0).map(c => c.arguments[0]);
+  return { runtime, snapshot, url, lock, unlock: () => fs.unlinkSync(file), targets, spawn, child, fetch };
+}
+
+test("Play reuses Astro and opens the default locale", async (t) => {
+  const { runtime, url, spawn, fetch } = astroRuntime(t);
+  fetch.mock.mockImplementation(async (target, { signal }) => {
+    if (target.pathname !== "/es/") return { status: 404 };
+    await new Promise(resolve => setTimeout(resolve, 2000));
+    signal.throwIfAborted();
+    return { status: 200 };
+  });
+  const { body } = await runtime("play");
+  assert.equal(body.adopted, true);
+  assert.equal(body.started.alreadyRunning, true);
+  assert.equal(body.pid, 42);
+  assert.equal(body.url, url + "/es/");
+  assert.equal(body.started.url, body.url);
+  assert.match(body.logs.at(-1), /\[play\] Reusing/);
+  assert.equal(spawn.mock.callCount(), 0);
+});
+
+test("Stop requires numeric confirmation for an adopted server", async (t) => {
+  const { runtime, snapshot, targets, spawn } = astroRuntime(t);
+  await runtime("play");
+  const before = await snapshot();
+  for (const input of [undefined, { confirmPid: "42" }]) {
+    const result = await runtime("stop", input);
+    assert.equal(result.status, 409);
+    assert.equal(result.body.code, "REPO_RUNTIME_NOT_OWNED");
+    assert.equal(result.body.details.pid, 42);
+    assert.deepEqual(await snapshot(), before);
+  }
+  assert.deepEqual(targets(), []);
+  assert.equal(spawn.mock.callCount(), 0);
+});
+
+test("Stop signals only the confirmed Astro PID", async (t) => {
+  const { runtime, targets, spawn } = astroRuntime(t);
+  await runtime("play");
+  const { body } = await runtime("stop", { confirmPid: 42 });
+  assert.equal(body.status, "stopped");
+  assert.equal(body.adopted, false);
+  assert.deepEqual(targets(), [42]);
+  assert.equal(spawn.mock.callCount(), 0);
+});
+
+test("Stop rejects stale confirmation and tracks the replacement server", async (t) => {
+  const { runtime, lock, snapshot, targets, spawn, fetch } = astroRuntime(t);
+  fetch.mock.mockImplementationOnce(async () => ({ status: 404 }));
+  await runtime("play");
+  const url = "http://127.0.0.1:4322";
+  lock(43, url);
+  const result = await runtime("stop", { confirmPid: 42 });
+  assert.equal(result.status, 409);
+  assert.equal(result.body.code, "REPO_RUNTIME_NOT_OWNED");
+  assert.equal(result.body.details.pid, 43);
+  const current = await snapshot();
+  assert.equal(current.status, "running");
+  assert.equal(current.pid, 43);
+  assert.equal(current.url, url + "/es/");
+  assert.equal(current.adopted, true);
+  assert.deepEqual(targets(), []);
+  assert.equal(spawn.mock.callCount(), 0);
+});
+
+for (const confirmPid of [undefined, 42]) {
+  test(`Stop ignores a reused PID with an offline URL (confirmPid=${confirmPid})`, async (t) => {
+    const { runtime, targets, spawn, fetch, url } = astroRuntime(t);
+    await runtime("play");
+    fetch.mock.mockImplementationOnce(async () => { throw new Error("offline"); });
+    const result = await runtime("stop", confirmPid ? { confirmPid } : undefined);
+    assert.equal(fetch.mock.calls.at(-1).arguments[0].origin, url);
+    assert.equal(result.status, 200);
+    assert.equal(result.body.status, "stopped");
+    assert.equal(result.body.pid, null);
+    assert.equal(result.body.adopted, false);
+    assert.deepEqual(targets(), []);
+    assert.equal(spawn.mock.callCount(), 0);
+  });
+}
+
+test("Stop rechecks the lock after probing and never signals a replacement", async (t) => {
+  const { runtime, lock, targets, spawn, fetch } = astroRuntime(t);
+  await runtime("play");
+  const url = "http://127.0.0.1:4322";
+  fetch.mock.mockImplementationOnce(async () => {
+    lock(43, url);
+    return { status: 200 };
+  });
+  const result = await runtime("stop", { confirmPid: 42 });
+  assert.equal(result.status, 409);
+  assert.equal(result.body.details.pid, 43);
+  assert.equal(fetch.mock.calls.at(-1).arguments[0].origin, url);
+  assert.deepEqual(targets(), []);
+  assert.equal(spawn.mock.callCount(), 0);
+});
+
+test("A pending Stop excludes concurrent Stop and Play for the same project", async (t) => {
+  const { runtime, targets, fetch, snapshot } = astroRuntime(t);
+  await runtime("play");
+  let finish;
+  fetch.mock.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const stopping = runtime("stop", { confirmPid: 42 });
+  assert.equal((await runtime("stop", { confirmPid: 42 })).status, 409);
+  assert.equal((await runtime("play")).status, 409);
+  assert.deepEqual(targets(), []);
+  finish({ status: 200 });
+  assert.equal((await stopping).body.status, "stopped");
+  assert.equal((await snapshot()).status, "stopped");
+  assert.deepEqual(targets(), [42]);
+});
+
+test("Stop clears a missing Astro lock without signaling", async (t) => {
+  const { runtime, unlock, targets, spawn } = astroRuntime(t);
+  await runtime("play");
+  unlock();
+  assert.equal((await runtime("stop")).body.status, "stopped");
+  assert.deepEqual(targets(), []);
+  assert.equal(spawn.mock.callCount(), 0);
+});
+
+test("Stop still requires confirmation when adopted Astro takes two seconds to respond", async (t) => {
+  const { runtime, snapshot, fetch, targets, spawn } = astroRuntime(t);
+  await runtime("play");
+  fetch.mock.mockImplementationOnce(async (_, { signal }) => {
+    await new Promise(resolve => setTimeout(resolve, 2000));
+    signal.throwIfAborted();
+    return { status: 200 };
+  });
+  const result = await runtime("stop");
+  assert.equal(result.status, 409);
+  assert.equal(result.body.code, "REPO_RUNTIME_NOT_OWNED");
+  assert.equal(result.body.details.pid, 42);
+  assert.equal((await snapshot()).status, "running");
+  assert.deepEqual(targets(), []);
+  assert.equal(spawn.mock.callCount(), 0);
+});
+
+function startingRuntime(t) {
+  const site = astroRuntime(t);
+  site.unlock();
+  const probing = Promise.withResolvers();
+  const response = Promise.withResolvers();
+  site.fetch.mock.mockImplementationOnce(() => {
+    probing.resolve();
+    return response.promise;
+  });
+  const play = site.runtime("play");
+  return { ...site, play, probing: probing.promise, respond: () => response.resolve({ status: 200 }) };
+}
+
+test("Stop cancels an owned startup and a late health response cannot revive it", async (t) => {
+  const { runtime, play, probing, respond, snapshot, child, spawn } = startingRuntime(t);
+  await probing;
+  const stop = await runtime("stop");
+  respond();
+  assert.equal(stop.status, 200);
+  assert.equal(stop.body.status, "stopped");
+  assert.equal((await play).status, 502);
+  if (process.platform === "win32") {
+    assert.equal(spawn.mock.calls[1].arguments[0], "taskkill");
+    assert.equal(spawn.mock.calls[1].arguments[1][1], "44");
+  } else assert.equal(child.kill.mock.callCount(), 1);
+  assert.equal((await snapshot()).status, "stopped");
+});
+
+async function retryTimedOutRuntime(t) {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const site = startingRuntime(t);
+  await site.probing;
+  t.mock.timers.tick(300_000);
+  assert.equal((await site.play).status, 502);
+  site.respond();
+  const probe = Promise.withResolvers();
+  site.fetch.mock.mockImplementationOnce(() => probe.promise);
+  const retry = site.runtime("play");
+  const launches = () => site.spawn.mock.calls.filter(c => c.arguments[0] === process.execPath).length;
+  return { ...site, probe, retry, launches };
+}
+
+test("Stop during a retry probe leaves the owned runtime stopped without relaunching", async (t) => {
+  const { runtime, retry, probe, launches, snapshot } = await retryTimedOutRuntime(t);
+  const stop = await runtime("stop");
+  probe.reject(new Error("offline"));
+  assert.equal(stop.status, 200);
+  assert.equal((await retry).status, 502);
+  assert.equal(launches(), 1);
+  assert.equal((await snapshot()).status, "stopped");
+});
+
+test("Play replaces an owned process that exits on its own during a retry probe", async (t) => {
+  const { child, spawn, retry, probe, launches } = await retryTimedOutRuntime(t);
+  child.emit("exit", 1);
+  spawn.mock.mockImplementationOnce(() => Object.assign(new EventEmitter(), { pid: 45 }));
+  probe.reject(new Error("offline"));
+  const result = await retry;
+  assert.equal(result.status, 200);
+  assert.equal(result.body.status, "running");
+  assert.equal(result.body.pid, 45);
+  assert.equal(launches(), 2);
+});
+
+test("Play joins an owned startup only after the child exists", async (t) => {
+  const { runtime, play, probing, respond, spawn } = startingRuntime(t);
+  const early = runtime("play");
+  await probing;
+  const joined = runtime("play");
+  respond();
+  assert.equal((await early).status, 409);
+  assert.equal((await play).body.started.alreadyRunning, false);
+  assert.equal((await joined).body.started.alreadyRunning, true);
+  assert.equal(spawn.mock.callCount(), 1);
+});
+
+test("Play falls back on a stale lock and Stop closes its own child without confirmation", async (t) => {
+  const { runtime, fetch, spawn, child } = astroRuntime(t);
+  fetch.mock.mockImplementationOnce(async () => { throw new Error("offline"); });
+  const { body } = await runtime("play");
+  assert.equal(body.adopted, false);
+  assert.equal(body.pid, 44);
+  assert.equal(spawn.mock.callCount(), 1);
+  assert.equal(spawn.mock.calls[0].arguments[0], process.execPath);
+  assert.equal((await runtime("stop")).body.status, "stopped");
+  if (process.platform === "win32") {
+    assert.equal(spawn.mock.calls[1].arguments[0], "taskkill");
+    assert.equal(spawn.mock.calls[1].arguments[1][1], "44");
+  } else assert.equal(child.kill.mock.callCount(), 1);
+});
+
+test("Play rejects on exit or spawn error even during a probe", async () => {
+  for (const event of ["exit", "error"]) {
+    const child = new EventEmitter();
+    const ready = waitForRepoReady(child, true, () => new Promise(() => {}));
+    if (event === "exit") child.emit("exit", 1);
+    else child.emit("error", new Error("spawn failed"));
+    await assert.rejects(ready, event === "exit" ? /exit 1/ : /spawn failed/);
+    assert.equal(child.listenerCount("exit"), 0);
+    assert.equal(child.listenerCount("error"), 0);
+  }
+});
+
+test("Play caps Node at five minutes and Python at 20 seconds", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  for (const [node, cap] of [[true, 300_000], [false, 20_000]]) {
+    const ready = waitForRepoReady(new EventEmitter(), node, () => new Promise(() => {}));
+    t.mock.timers.tick(cap);
+    await assert.rejects(ready, /repo-app-no-responding/);
+  }
 });
