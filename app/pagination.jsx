@@ -98,7 +98,7 @@ function useNarrowViewport(maxWidth = 640) {
 // panels too narrow for the full text (e.g. Board Builder's sidebar, or any
 // page on a phone screen), where the wording wraps mid-word instead of just
 // shrinking.
-// El boton del asistente (✦, ai-chat.jsx) vive fijo abajo a la derecha, 52 px
+// El boton del asistente (el faro, ai-chat.jsx) vive fijo abajo a la derecha, 52 px
 // mas 16 de margen: justo donde cae "Siguiente" cuando la barra es lo ultimo
 // de una lista larga, y lo tapaba. Cada pagina hace scroll en su propio
 // contenedor, asi que el hueco lo pone la barra: con el scroll al final queda
